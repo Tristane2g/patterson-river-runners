@@ -53,7 +53,7 @@ async function load() {
     return tr;
   }));
   const f = $('settings');
-  f.meeting.value = settings.meeting; f.mapUrl.value = settings.mapUrl; f.open.checked = settings.open === '1';
+  f.meeting.value = settings.meeting; f.mapUrl.value = settings.mapUrl; f.facebookUrl.value = settings.facebookUrl; f.open.checked = settings.open === '1';
 }
 
 $('login').onsubmit = guard(async () => { await call('POST', '/login', { password: $('login').password.value }); $('login').reset(); await load(); });
@@ -71,7 +71,7 @@ $('edit').onsubmit = guard(async () => {
 });
 $('settings').onsubmit = guard(async () => {
   const f = $('settings');
-  await call('POST', '/organiser/settings', { meeting: f.meeting.value, mapUrl: f.mapUrl.value, open: f.open.checked });
+  await call('POST', '/organiser/settings', { meeting: f.meeting.value, mapUrl: f.mapUrl.value, facebookUrl: f.facebookUrl.value, open: f.open.checked });
   await load();
   $('msg').classList.add('good');
   $('msg').textContent = 'Settings saved.';

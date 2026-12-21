@@ -61,6 +61,10 @@ async function load() {
       spot.textContent = s.meeting;
       if (s.mapUrl) { const a = el('a', '', 'Open the map'); a.href = s.mapUrl; a.rel = 'noopener'; spot.append(' ', a); }
     }
+    if (s.facebookUrl) for (const box of document.querySelectorAll('[data-facebook]')) {
+      box.querySelector('a').href = s.facebookUrl;
+      box.hidden = false;
+    }
     if (!$('list')) return;
     const n = s.starters.length;
     const vols = s.volunteers ? `, ${s.volunteers} volunteering` : '';

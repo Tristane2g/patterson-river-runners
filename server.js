@@ -27,7 +27,7 @@ const STATIC = {
 const LAYOUT = readFileSync(path.join(ROOT, 'pages/layout.html'), 'utf8');
 const PAGES = Object.fromEntries([
   ['/', 'home', 'Patterson River Runners', 'Patterson River Runners meet at Patterson River every Tuesday at 6am, and host the Pelican Trot handicap run.'],
-  ['/tuesday-run', 'tuesday-run', 'Tuesday run | Patterson River Runners', 'Our weekly run at Patterson River, every Tuesday at 6am.'],
+  ['/tuesday-run', 'tuesday-run', 'Tuesday run | Patterson River Runners', 'A free lap around the river every Tuesday at 6am. Meet at the boat ramp by the Parks Victoria building.'],
   ['/pelican-trot', 'pelican-trot', 'Pelican Trot 2027 | Patterson River Runners', 'The Pelican Trot is a 5.8km handicap run on Sunday 3 January 2027 at 9am. See how the start times work.'],
   ['/enter', 'enter', 'Enter the Pelican Trot | Patterson River Runners', 'Enter the Pelican Trot and get your estimated start time from your 5km time.'],
   ['/start-list', 'start-list', 'Pelican Trot start list | Patterson River Runners', 'Who is running the Pelican Trot on Sunday 3 January 2027, and when they start.'],
@@ -83,7 +83,7 @@ export function createApp({ dbPath, password }) {
       fiveK INTEGER, withdrawn INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`);
 
-  const defaults = { open: '1', meeting: '', mapUrl: '' };
+  const defaults = { open: '1', meeting: 'Patterson River boat ramp, by the Parks Victoria building', mapUrl: '', facebookUrl: '' };
   const settings = () => {
     const out = { ...defaults };
     for (const r of db.prepare('SELECT key, value FROM settings').all()) out[r.key] = r.value;
@@ -156,7 +156,7 @@ export function createApp({ dbPath, password }) {
     const s = settings();
     const active = allEntries().filter((e) => !e.withdrawn);
     return {
-      open: s.open === '1', slowest: slowest(), meeting: s.meeting, mapUrl: s.mapUrl,
+      open: s.open === '1', slowest: slowest(), meeting: s.meeting, mapUrl: s.mapUrl, facebookUrl: s.facebookUrl,
       volunteers: active.filter((e) => e.role === 'Volunteer').length,
       starters: active.filter((e) => e.fiveK != null)
         .map((e) => ({ name: `${e.first} ${[...e.last][0].toUpperCase()}.`, role: e.role, start: e.start })),
@@ -199,6 +199,9 @@ export function createApp({ dbPath, password }) {
       const b = await readJson(req);
       const mapUrl = tidy(b.mapUrl, 500);
       if (mapUrl && !/^https:\/\//.test(mapUrl)) throw new Bad('The map link must start with https://');
+      const facebookUrl = tidy(b.facebookUrl, 500);
+      if (facebookUrl && !/^https:\/\/([a-z]+\.)?(facebook\.com|fb\.com|fb\.me)\//i.test(facebookUrl)) throw new Bad('The Facebook link must start with https://www.facebook.com/');
+      setSetting('facebookUrl', facebookUrl);
       setSetting('open', b.open ? '1' : '0');
       setSetting('meeting', tidy(b.meeting, 200));
       setSetting('mapUrl', mapUrl);
