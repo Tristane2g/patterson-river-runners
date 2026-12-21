@@ -37,6 +37,7 @@ function openEdit(e) {
 async function load() {
   const { settings, entries } = await call('GET', '/organiser');
   $('login').hidden = true; $('panel').hidden = false; $('logout').hidden = false;
+  $('start-h').textContent = settings.open === '1' ? 'Est. start' : 'Final start';
   const live = entries.filter((e) => !e.withdrawn);
   const count = (list, word) => `${list.length} ${word}${list.length === 1 ? '' : 's'}`;
   $('total').textContent = `${count(live.filter((e) => e.fiveK != null), 'starter')}, ${count(live.filter((e) => e.fiveK == null), 'volunteer')}`;

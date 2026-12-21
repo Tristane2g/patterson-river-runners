@@ -4,7 +4,7 @@ import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RACE, projectedSeconds, startSeconds, clock, minSec } from './public/handicap.js';
+import { RACE, slowest5k, projectedSeconds, startSeconds, clock, minSec } from './public/handicap.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const ROLES = ['Runner', 'Walker', 'Volunteer'];
@@ -19,7 +19,10 @@ const STATIC = {
   '/organiser.js': ['organiser.js', 'text/javascript; charset=utf-8'],
   '/handicap.js': ['handicap.js', 'text/javascript; charset=utf-8'],
   '/archivo.woff2': ['archivo.woff2', 'font/woff2'],
-  '/pelican.svg': ['pelican.svg', 'image/svg+xml'],
+  ...Object.fromEntries(['group', 'medals', 'river', 'singlets'].map((n) => [`/photo-${n}.jpg`, [`photo-${n}.jpg`, 'image/jpeg']])),
+  '/logo.png': ['logo.png', 'image/png'],
+  '/icon.png': ['icon.png', 'image/png'],
+  '/river-logo.jpg': ['river-logo.jpg', 'image/jpeg'],
 };
 
 class Bad extends Error {
@@ -77,14 +80,20 @@ export function createApp({ dbPath, password }) {
   const setSetting = (k, v) =>
     db.prepare('INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
 
-  const withStart = (e) => ({
+  const slowest = () => slowest5k(
+    db.prepare('SELECT fiveK FROM entries WHERE withdrawn = 0 AND fiveK IS NOT NULL').all().map((r) => r.fiveK),
+    settings().open === '1',
+  );
+  const withStart = (e, slow) => ({
     ...e,
-    start: e.fiveK == null ? null : clock(startSeconds(e.fiveK)),
+    start: e.fiveK == null ? null : clock(startSeconds(e.fiveK, slow)),
     projected: e.fiveK == null ? null : minSec(projectedSeconds(e.fiveK)),
   });
   // Slowest first is start order; volunteers go last.
-  const allEntries = () =>
-    db.prepare('SELECT * FROM entries ORDER BY withdrawn, fiveK IS NULL, fiveK DESC, first, last').all().map(withStart);
+  const allEntries = () => {
+    const slow = slowest();
+    return db.prepare('SELECT * FROM entries ORDER BY withdrawn, fiveK IS NULL, fiveK DESC, first, last').all().map((e) => withStart(e, slow));
+  };
 
   const assertNew = (e, exceptId = 0) => {
     const key = (x) => `${x.first} ${x.last}`.toLowerCase();
@@ -135,7 +144,7 @@ export function createApp({ dbPath, password }) {
     const s = settings();
     const active = allEntries().filter((e) => !e.withdrawn);
     return {
-      open: s.open === '1', meeting: s.meeting, mapUrl: s.mapUrl,
+      open: s.open === '1', slowest: slowest(), meeting: s.meeting, mapUrl: s.mapUrl,
       volunteers: active.filter((e) => e.role === 'Volunteer').length,
       starters: active.filter((e) => e.fiveK != null)
         .map((e) => ({ name: `${e.first} ${[...e.last][0].toUpperCase()}.`, role: e.role, start: e.start })),
@@ -153,7 +162,7 @@ export function createApp({ dbPath, password }) {
       if (settings().open !== '1') throw new Bad('Entries are closed.', 403);
       const e = parseEntry(body);
       insert(e);
-      return { first: e.first, role: e.role, start: withStart(e).start, projected: withStart(e).projected };
+      return { first: e.first, role: e.role, start: withStart(e, slowest()).start };
     }
 
     if (route === 'POST /api/login') {
@@ -195,7 +204,7 @@ export function createApp({ dbPath, password }) {
       return { ok: true };
     }
     if (route === 'GET /api/organiser/entries.csv') {
-      const head = ['Start', 'First name', 'Surname', 'Taking part as', '5km time', 'Projected 5.8km', 'Email', 'After the run', 'Withdrawn', 'Entered'];
+      const head = [settings().open === '1' ? 'Estimated start' : 'Final start', 'First name', 'Surname', 'Taking part as', '5km time', 'Projected 5.8km', 'Email', 'After the run', 'Withdrawn', 'Entered'];
       const rows = allEntries().map((e) => [e.start, e.first, e.last, e.role, e.fiveK == null ? '' : minSec(e.fiveK), e.projected, e.email, e.plans, e.withdrawn ? 'Yes' : '', e.created]);
       return { _csv: '\ufeff' + [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n') };
     }

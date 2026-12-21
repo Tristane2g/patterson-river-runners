@@ -1,10 +1,13 @@
 // Shared by the server and the browser so both always agree.
 // Taken from the "Handicap Times" sheet used in January 2026:
 //   projected 5.8km time = 5km time x 1.16
-//   start = 9:00 + (58:00 - projected), so everyone is due in at 9:58.
+//   start = 9:00 + (slowest entrant's projected time - your projected time)
+// In 2026 the slowest entrant was a 50:00 runner, so everyone was due in at 9:58.
+// The slowest entry sets everybody's time, so times are estimates until entries close.
+// While entries are open we assume there will be someone at least as slow as 50:00.
 export const RACE = {
   startSeconds: 9 * 3600,
-  windowSeconds: 58 * 60, // a 50:00 5km runner's projected 5.8km time
+  assumedSlowest: 50 * 60,
   ratio: 5.8 / 5,
   min5k: 12 * 60,
   max5k: 90 * 60,
@@ -14,9 +17,18 @@ export function projectedSeconds(fiveK) {
   return Math.round(fiveK * RACE.ratio);
 }
 
-// Anyone slower than 50:00 starts with the first group: nobody starts before 9:00.
-export function startSeconds(fiveK) {
-  return RACE.startSeconds + Math.max(0, Math.round(RACE.windowSeconds - fiveK * RACE.ratio));
+// times: every entrant's 5km time in seconds.
+export function slowest5k(times, open) {
+  if (!times.length) return RACE.assumedSlowest;
+  return Math.max(...times, open ? RACE.assumedSlowest : 0);
+}
+
+export function startSeconds(fiveK, slowest = RACE.assumedSlowest) {
+  return RACE.startSeconds + Math.max(0, Math.round((slowest - fiveK) * RACE.ratio));
+}
+
+export function finishSeconds(slowest) {
+  return RACE.startSeconds + projectedSeconds(slowest);
 }
 
 export function clock(total) {

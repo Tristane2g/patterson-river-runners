@@ -1,7 +1,9 @@
-import { RACE, startSeconds, projectedSeconds, clock, minSec } from './handicap.js';
+import { RACE, startSeconds, finishSeconds, projectedSeconds, clock, minSec } from './handicap.js';
 
 const $ = (id) => document.getElementById(id);
 const form = $('form');
+let open = true;
+let slowest = RACE.assumedSlowest;
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
 
 function fiveK() {
@@ -12,22 +14,23 @@ function fiveK() {
   return t >= RACE.min5k && t <= RACE.max5k ? t : null;
 }
 
-const pct = (sec) => `${((sec - RACE.startSeconds) / RACE.windowSeconds) * 100}%`;
+const pct = (sec) => `${((sec - RACE.startSeconds) / projectedSeconds(slowest)) * 100}%`;
 function drawLanes(mine) {
-  const lanes = [50, 40, 30, 25, 20].map((m) => ({ t: m * 60 }));
+  const lanes = [...new Set([slowest, 2400, 1800, 1500, 1200])].filter((t) => t <= slowest).map((t) => ({ t }));
   if (mine) lanes.push({ t: mine, you: true });
   lanes.sort((a, b) => b.t - a.t);
   $('lanes').replaceChildren(...lanes.map(({ t, you }) => {
     const row = el('div', you ? 'lane you' : 'lane');
     const track = el('div', 'track');
     const bar = el('div', 'bar');
-    bar.style.left = pct(startSeconds(t));
-    const label = el('span', 'at', clock(startSeconds(t)));
+    bar.style.left = pct(startSeconds(t, slowest));
+    const label = el('span', 'at', clock(startSeconds(t, slowest)));
     bar.append(label);
     track.append(bar);
     row.append(el('span', 'who', you ? `You, ${minSec(t)}` : `${minSec(t)} 5km`), track);
     return row;
-  }), el('p', 'finish', 'Everyone due 9:58'));
+  }), el('p', 'finish', `Everyone due ${clock(finishSeconds(slowest))}`));
+  $('lanes').setAttribute('aria-label', `${open ? 'Estimated' : 'Final'} start by 5km time. ${lanes.map(({ t }) => `${minSec(t)} starts at ${clock(startSeconds(t, slowest))}`).join(', ')}. Everyone is due to finish at ${clock(finishSeconds(slowest))}.`);
 }
 
 function refresh() {
@@ -35,10 +38,10 @@ function refresh() {
   $('time').hidden = volunteer;
   const t = volunteer ? null : fiveK();
   $('bib').classList.remove('done');
-  $('bib-top').textContent = volunteer ? 'Volunteering' : 'Your start time';
-  $('bib-time').textContent = volunteer ? 'Thanks' : t ? clock(startSeconds(t)) : '9:–:–';
+  $('bib-top').textContent = volunteer ? 'Volunteering' : 'Your estimated start';
+  $('bib-time').textContent = volunteer ? 'Thanks' : t ? clock(startSeconds(t, slowest)) : '9:–:–';
   $('bib-note').textContent = volunteer ? 'We couldn’t run it without you.'
-    : t ? `${minSec(projectedSeconds(t))} projected for 5.8km.` : 'Add your 5km time to see it.';
+    : t ? `${minSec(projectedSeconds(t))} projected for 5.8km. Final times are set when entries close.` : 'Add your 5km time to see it.';
   drawLanes(t);
 }
 
@@ -47,6 +50,8 @@ async function load() {
     const res = await fetch('/api/state');
     if (!res.ok) throw new Error();
     const s = await res.json();
+    ({ open, slowest } = s);
+    drawLanes(form.role.value === 'Volunteer' ? null : fiveK());
     form.hidden = !s.open;
     $('bib').hidden = !s.open && !$('bib').classList.contains('done');
     $('closed').hidden = s.open;
@@ -56,7 +61,7 @@ async function load() {
     }
     const n = s.starters.length;
     const vols = s.volunteers ? `, ${s.volunteers} volunteering` : '';
-    $('count').textContent = n ? `${n} starting${vols}. Times can shift if an organiser updates an entry.` : `No starters yet${vols}. Yours could be the first name on the board.`;
+    $('count').textContent = n ? `${n} starting${vols}. ${s.open ? 'These are estimates. Final times go up here when entries close.' : 'Entries are closed and these times are final.'}` : `No starters yet${vols}. Yours could be the first name on the board.`;
     const groups = new Map();
     for (const p of s.starters) groups.set(p.start, [...(groups.get(p.start) ?? []), p]);
     $('list').replaceChildren(...[...groups].map(([time, people]) => {
@@ -94,7 +99,7 @@ form.addEventListener('submit', async (ev) => {
     $('bib').classList.add('done');
     $('bib-top').textContent = `You’re in, ${out.first}`;
     $('bib-time').textContent = out.start ?? 'Thanks';
-    $('bib-note').textContent = out.start ? 'That’s your start time. Save it, and be there before 9:00am.' : 'We’ll see you on Sunday 3 January.';
+    $('bib-note').textContent = out.start ? 'That’s your estimated start. It can move until entries close, so check the start list before race day and be there before 9:00am.' : 'We’ll see you on Sunday 3 January.';
     $('bib').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     load();
   } catch (err) {
