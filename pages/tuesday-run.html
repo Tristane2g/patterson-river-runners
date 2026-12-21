@@ -14,9 +14,34 @@
   </dl>
   <img class="photo" src="/photo-river.jpg" width="1400" height="1052" alt="Eleven runners smiling for a selfie with Patterson River behind them">
 </section>
-<section class="tint" aria-labelledby="next-h">
+<section class="next" id="next" aria-labelledby="next-h">
+  <div class="wrap next-grid">
+    <div>
+      <h2 id="next-h">Next run: <span id="run-day">Tuesday, 6:00am</span></h2>
+      <p class="count" id="countdown" role="timer" hidden></p>
+      <p class="going" id="going-n">Tell us you’re coming and we’ll look out for you.</p>
+      <ul class="names-in" id="going" hidden></ul>
+      <p class="actions"><a href="/tuesday.ics">Add it to your calendar</a><button class="link" data-share>Invite a mate</button></p>
+    </div>
+    <div class="card">
+      <form id="rsvp" novalidate>
+        <div class="pair">
+          <label>First name<input name="first" autocomplete="given-name" maxlength="40" required></label>
+          <label>Surname<input name="last" autocomplete="family-name" maxlength="40" required></label>
+        </div>
+        <label class="check"><input type="checkbox" name="newbie"> It’s my first time</label>
+        <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+        <p class="error" id="rsvp-error" role="alert"></p>
+        <button class="btn" type="submit">I’m in for Tuesday</button>
+        <p class="hint">Your first name and surname initial show here until the run. You can also just turn up.</p>
+      </form>
+      <div id="rsvp-mine" class="mine" aria-live="polite" hidden></div>
+    </div>
+  </div>
+</section>
+<section class="tint" aria-labelledby="trot-h">
   <div class="wrap split middle">
-    <h2 id="next-h">Running the Pelican Trot too?</h2>
+    <h2 id="trot-h">Running the Pelican Trot too?</h2>
     <div><p>It meets at the same spot on Sunday 3 January, with the first start at 9:00am.</p><p class="actions"><a class="btn" href="/enter">Enter the Trot</a><a class="plain" href="/pelican-trot">How it works</a></p></div>
   </div>
 </section>

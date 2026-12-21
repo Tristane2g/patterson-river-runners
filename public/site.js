@@ -15,30 +15,156 @@ function fiveK(from = form) {
   return t >= RACE.min5k && t <= RACE.max5k ? t : null;
 }
 
-const pct = (sec) => `${((sec - RACE.startSeconds) / projectedSeconds(slowest)) * 100}%`;
+// The race: every marker leaves at its own start time and they all reach the line together.
+let at = 0.62; // how far through the race we are, 0 to 1
+let playing = 0;
+let runners = [];
 function drawLanes() {
   if (!$('lanes')) return;
   const lanes = [...new Set([slowest, 2400, 1800, 1500, 1200])].filter((t) => t <= slowest).map((t) => ({ t }));
-  const mine = calc && fiveK(calc);
-  if (mine) lanes.push({ t: mine, you: true });
+  const mine = fiveK(calc);
+  if (mine && mine <= slowest) lanes.push({ t: mine, you: true });
   lanes.sort((a, b) => b.t - a.t);
-  if (calc) {
-    $('calc-out').textContent = mine
-      ? `${open ? 'Estimated' : 'Final'} start ${clock(startSeconds(mine, slowest))}, with ${minSec(projectedSeconds(mine))} projected for 5.8km.`
-      : 'Your estimated start shows up here.';
-  }
-  $('lanes').replaceChildren(...lanes.map(({ t, you }) => {
+  $('calc-out').textContent = !mine ? 'Your estimated start shows up here.'
+    : `${open ? 'Estimated' : 'Final'} start ${clock(startSeconds(mine, slowest))}, with ${minSec(projectedSeconds(mine))} projected for 5.8km.`;
+  runners = lanes.map(({ t, you }) => {
+    const start = startSeconds(t, slowest);
     const row = el('div', you ? 'lane you' : 'lane');
+    const who = el('div', 'who');
+    who.append(el('b', '', clock(start)), el('span', '', you ? `You, ${minSec(t)}` : `${minSec(t)} 5km`));
     const track = el('div', 'track');
-    const bar = el('div', 'bar');
-    bar.style.left = pct(startSeconds(t, slowest));
-    const label = el('span', 'at', clock(startSeconds(t, slowest)));
-    bar.append(label);
-    track.append(bar);
-    row.append(el('span', 'who', you ? `You, ${minSec(t)}` : `${minSec(t)} 5km`), track);
-    return row;
-  }), el('p', 'finish', `Everyone due ${clock(finishSeconds(slowest))}`));
+    const trail = el('div', 'trail');
+    const bird = el('img', 'bird');
+    bird.src = '/icon.png';
+    bird.alt = '';
+    track.append(trail, bird);
+    row.append(who, track);
+    return { start, row, trail, bird };
+  });
+  $('lanes').replaceChildren(...runners.map((r) => r.row));
   $('lanes').setAttribute('aria-label', `${open ? 'Estimated' : 'Final'} start by 5km time. ${lanes.map(({ t }) => `${minSec(t)} starts at ${clock(startSeconds(t, slowest))}`).join(', ')}. Everyone is due to finish at ${clock(finishSeconds(slowest))}.`);
+  $('race-note').textContent = `Everyone is due at the line at ${clock(finishSeconds(slowest))}.`;
+  moveTo(at);
+}
+function moveTo(f) {
+  at = f;
+  const end = finishSeconds(slowest);
+  const now = RACE.startSeconds + (end - RACE.startSeconds) * f;
+  for (const r of runners) {
+    const p = Math.min(1, Math.max(0, (now - r.start) / (end - r.start)));
+    r.bird.style.left = r.trail.style.width = `${p * 100}%`;
+    r.row.classList.toggle('waiting', p === 0);
+  }
+  $('race-clock').textContent = clock(Math.round(now));
+  $('scrub').value = f * 1000;
+  $('scrub').setAttribute('aria-valuetext', clock(Math.round(now)));
+}
+function stop() { cancelAnimationFrame(playing); playing = 0; $('play').textContent = 'Play the race'; }
+function play() {
+  const from = at >= 1 ? 0 : at;
+  let began;
+  $('play').textContent = 'Pause';
+  const step = (ts) => {
+    began ??= ts;
+    const f = Math.min(1, from + (ts - began) / 9000);
+    moveTo(f);
+    if (f < 1) playing = requestAnimationFrame(step); else stop();
+  };
+  playing = requestAnimationFrame(step);
+}
+if ($('play')) {
+  $('play').addEventListener('click', () => (playing ? stop() : play()));
+  $('scrub').addEventListener('input', () => { stop(); moveTo($('scrub').value / 1000); });
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    new IntersectionObserver((seen, io) => {
+      if (!seen.some((s) => s.isIntersecting)) return;
+      io.disconnect();
+      moveTo(0);
+      play();
+    }, { threshold: 0.6 }).observe($('lanes'));
+  }
+}
+
+// Sign-ups made on this device, so people can check or withdraw their own.
+const saved = () => { try { return JSON.parse(localStorage.getItem('mine')) ?? []; } catch { return []; } };
+const save = (tokens) => { try { localStorage.setItem('mine', JSON.stringify(tokens.slice(-20))); } catch { /* private browsing */ } };
+const post = async (url, body) => {
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const out = await res.json();
+  if (!res.ok) throw new Error(out.error);
+  return out;
+};
+const problem = (err) => (err instanceof TypeError ? 'No connection. Nothing was sent, so try again.' : err.message);
+
+function mineRow(text, token, action) {
+  const row = el('p', 'mine-row');
+  const btn = el('button', 'link', action);
+  btn.type = 'button';
+  btn.addEventListener('click', async () => {
+    if (!btn.dataset.sure) { btn.dataset.sure = '1'; btn.textContent = 'Tap again to confirm'; return; }
+    btn.disabled = true;
+    try {
+      await post('/api/withdraw', { token });
+      save(saved().filter((t) => t !== token));
+      $('bib')?.classList.remove('done');
+      if (form) refresh();
+      await load(true);
+    } catch (err) { btn.replaceWith(el('span', 'error', problem(err))); }
+  });
+  row.append(el('span', '', text));
+  if (action) row.append(btn);
+  return row;
+}
+async function loadMine() {
+  const box = $('rsvp-mine') ?? $('trot-mine');
+  if (!box || box.querySelector('[data-sure]:not(:disabled)')) return;
+  const tokens = saved();
+  const mine = tokens.length ? await post('/api/mine', { tokens }) : { trot: [], tuesday: [] };
+  const rows = box.id === 'rsvp-mine'
+    ? mine.tuesday.map((e) => mineRow(`${e.name} is in. See you there.`, e.token, 'Can’t make it'))
+    : mine.trot.map((e) => mineRow(`${e.name} ${e.start ? `${open ? 'estimated' : 'final'} start ${e.start}` : 'is volunteering'}`, e.token, open && 'Withdraw'));
+  box.replaceChildren(...rows);
+  box.hidden = !rows.length;
+}
+
+let nextStart = 0;
+function tick() {
+  const left = Math.floor((nextStart - Date.now()) / 1000);
+  const box = $('countdown');
+  if (!box || !nextStart) return;
+  box.hidden = false;
+  if (left <= 0) { box.replaceChildren('We’re out there now'); return; }
+  const bits = [[Math.floor(left / 86400), 'days'], [Math.floor(left / 3600) % 24, 'hrs'], [Math.floor(left / 60) % 60, 'min'], [left % 60, 'sec']];
+  box.replaceChildren(...bits.map(([n, unit]) => { const s = el('span'); s.append(el('b', '', String(n)), ` ${n === 1 ? unit.replace(/s$/, '') : unit} `); return s; }));
+}
+function drawTuesday({ date, startsAt, going }) {
+  nextStart = startsAt;
+  $('run-day').textContent = `${new Date(`${date}T00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}, 6:00am`;
+  tick();
+  const n = going.length;
+  $('going-n').textContent = n ? `${n} ${n === 1 ? 'runner is' : 'runners are'} in so far` : 'No names yet. Be the first one in.';
+  $('going').hidden = !n;
+  $('going').replaceChildren(...going.map((g) => { const li = el('li', '', g.name); if (g.newbie) li.append(el('em', '', 'first time')); return li; }));
+}
+
+const TUESDAY_TEXT = 'Come for a run with us. Patterson River Runners do a lap around the river every Tuesday at 6am, from the boat ramp. It’s free.';
+const TROT_TEXT = 'Come and do the Pelican Trot with me. It’s a free 5.8km handicap run at Patterson River on Sunday 3 January, 9am.';
+for (const btn of document.querySelectorAll('[data-share]')) {
+  const label = btn.textContent;
+  btn.addEventListener('click', async () => {
+    const trot = btn.dataset.share === 'trot';
+    const url = `${location.origin}${trot ? '/pelican-trot' : '/'}`;
+    const text = trot ? TROT_TEXT : TUESDAY_TEXT;
+    try {
+      if (navigator.share) return await navigator.share({ title: 'Patterson River Runners', text, url });
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      btn.textContent = 'Invite copied, paste it to a mate';
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      btn.textContent = `Send them ${location.host}`;
+    }
+    setTimeout(() => { btn.textContent = label; }, 4000);
+  });
 }
 
 function refresh() {
@@ -53,7 +179,7 @@ function refresh() {
     : t ? `${minSec(projectedSeconds(t))} projected for 5.8km. Final times are set when entries close.` : 'Add your 5km time to see it.';
 }
 
-async function load() {
+async function load(strict) {
   try {
     const res = await fetch('/api/state');
     if (!res.ok) throw new Error();
@@ -65,7 +191,11 @@ async function load() {
       $('closed').hidden = s.open;
       if (!$('bib').classList.contains('done')) refresh();
     }
-    drawLanes();
+    if (!playing) drawLanes();
+    $('notice').textContent = s.notice;
+    $('notice').hidden = !s.notice;
+    if ($('countdown')) drawTuesday(s.tuesday);
+    await loadMine();
     if (s.meeting) for (const spot of document.querySelectorAll('[data-spot]')) {
       spot.textContent = s.meeting;
       if (s.mapUrl) { const a = el('a', '', 'Open the map'); a.href = s.mapUrl; a.rel = 'noopener'; spot.append(' ', a); }
@@ -86,7 +216,8 @@ async function load() {
       li.append(el('span', 'gun', time), el('span', 'names', people.map((p) => p.name + (p.role === 'Walker' ? ' (walking)' : '')).join(', ')));
       return li;
     }));
-  } catch {
+  } catch (err) {
+    if (strict) throw err;
     if ($('count')) $('count').textContent = 'The start list didn’t load. Refresh the page to try again.';
   }
 }
@@ -107,12 +238,8 @@ form?.addEventListener('submit', async (ev) => {
   const btn = form.querySelector('button');
   btn.disabled = true;
   try {
-    const res = await fetch('/api/enter', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ role, first: form.first.value, last: form.last.value, email: form.email.value, plans: form.plans.value, website: form.website.value, fiveK: t }),
-    });
-    const out = await res.json();
-    if (!res.ok) throw new Error(out.error);
+    const out = await post('/api/enter', { role, first: form.first.value, last: form.last.value, email: form.email.value, plans: form.plans.value, website: form.website.value, fiveK: t });
+    save([...saved(), out.token]);
     form.reset();
     refresh();
     $('bib').classList.add('done');
@@ -123,11 +250,30 @@ form?.addEventListener('submit', async (ev) => {
     $('bib').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     load();
   } catch (err) {
-    $('error').textContent = err instanceof TypeError ? 'No connection. Your entry was not sent, so try again.' : err.message;
+    $('error').textContent = problem(err);
   } finally {
     btn.disabled = false;
   }
 });
+
+const rsvp = $('rsvp');
+rsvp?.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  $('rsvp-error').textContent = '';
+  const btn = rsvp.querySelector('button');
+  btn.disabled = true;
+  try {
+    const out = await post('/api/tuesday', { first: rsvp.first.value, last: rsvp.last.value, newbie: rsvp.newbie.checked, website: rsvp.website.value });
+    save([...saved(), out.token]);
+    rsvp.reset();
+    await load();
+  } catch (err) {
+    $('rsvp-error').textContent = problem(err);
+  } finally {
+    btn.disabled = false;
+  }
+});
+if ($('countdown')) setInterval(tick, 1000);
 
 if (form) refresh();
 drawLanes();

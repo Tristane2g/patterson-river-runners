@@ -35,7 +35,7 @@ function openEdit(e) {
 }
 
 async function load() {
-  const { settings, entries } = await call('GET', '/organiser');
+  const { settings, entries, tuesday } = await call('GET', '/organiser');
   $('login').hidden = true; $('panel').hidden = false; $('logout').hidden = false;
   $('start-h').textContent = settings.open === '1' ? 'Est. start' : 'Final start';
   const live = entries.filter((e) => !e.withdrawn);
@@ -52,8 +52,16 @@ async function load() {
     td.append(b);
     return tr;
   }));
+  $('tue-h').textContent = `Tuesday ${tuesday.date.split('-').reverse().map(Number).slice(0, 2).join('/')}: ${count(tuesday.going, 'runner')} in`;
+  $('tue').replaceChildren(...tuesday.going.map((g) => {
+    const li = document.createElement('li');
+    const b = document.createElement('button'); b.className = 'link np'; b.textContent = 'Remove'; b.setAttribute('aria-label', `Remove ${g.first} ${g.last}`);
+    b.onclick = guard(async () => { await call('POST', `/organiser/tuesday/${g.id}/remove`, {}); await load(); });
+    li.append(`${g.first} ${g.last}${g.newbie ? ' (first time)' : ''} `, b);
+    return li;
+  }));
   const f = $('settings');
-  f.meeting.value = settings.meeting; f.mapUrl.value = settings.mapUrl; f.facebookUrl.value = settings.facebookUrl; f.chatUrl.value = settings.chatUrl; f.open.checked = settings.open === '1';
+  f.notice.value = settings.notice; f.meeting.value = settings.meeting; f.mapUrl.value = settings.mapUrl; f.facebookUrl.value = settings.facebookUrl; f.chatUrl.value = settings.chatUrl; f.open.checked = settings.open === '1';
 }
 
 $('login').onsubmit = guard(async () => { await call('POST', '/login', { password: $('login').password.value }); $('login').reset(); await load(); });
@@ -71,7 +79,7 @@ $('edit').onsubmit = guard(async () => {
 });
 $('settings').onsubmit = guard(async () => {
   const f = $('settings');
-  await call('POST', '/organiser/settings', { meeting: f.meeting.value, mapUrl: f.mapUrl.value, facebookUrl: f.facebookUrl.value, chatUrl: f.chatUrl.value, open: f.open.checked });
+  await call('POST', '/organiser/settings', { notice: f.notice.value, meeting: f.meeting.value, mapUrl: f.mapUrl.value, facebookUrl: f.facebookUrl.value, chatUrl: f.chatUrl.value, open: f.open.checked });
   await load();
   $('msg').classList.add('good');
   $('msg').textContent = 'Settings saved.';

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { slowest5k, startSeconds, clock } from '../public/handicap.js';
 import { createApp } from '../server.js';
+import { nextRun } from '../calendar.js';
 
 test('start times match the January 2026 handicap sheet', () => {
   const sheet = { 50: '9:00:00', 45: '9:05:48', 43: '9:08:07', 35: '9:17:24', 33: '9:19:43', 32: '9:20:53', 31: '9:22:02', 30: '9:23:12', 29: '9:24:22', 28: '9:25:31', 27: '9:26:41', 26: '9:27:50', 25: '9:29:00', 24: '9:30:10', 23: '9:31:19', 22.3: '9:32:08', 22: '9:32:29', 21: '9:33:38', 20: '9:34:48', 19.6: '9:35:16' };
@@ -66,4 +67,63 @@ test('entries, privacy and organiser access', async (t) => {
     for (const [, href] of page.text.matchAll(/(?:href|src)="(\/[^"]*)"/g)) assert.equal((await call('GET', href)).status, 200, `${p} links to ${href}`);
   }
   assert.equal((await call('GET', '/../server.js')).status, 404);
+});
+
+test('the next Tuesday run is 6am in Melbourne, in daylight saving and out of it', () => {
+  const at = (iso) => { const r = nextRun(new Date(iso)); return `${r.date} ${new Date(r.startsAt).toISOString()}`; };
+  assert.equal(at('2026-12-21T22:00Z'), '2026-12-29 2026-12-28T19:00:00.000Z'); // Tuesday 9am AEDT, already run
+  assert.equal(at('2026-12-28T19:30Z'), '2026-12-29 2026-12-28T19:00:00.000Z'); // Tuesday 6:30am, still on
+  assert.equal(at('2026-12-28T20:00Z'), '2027-01-05 2027-01-04T19:00:00.000Z'); // Tuesday 7am, next week
+  assert.equal(at('2027-04-03T00:00Z'), '2027-04-06 2027-04-05T20:00:00.000Z'); // clocks change on 4 April
+  assert.equal(at('2027-10-02T00:00Z'), '2027-10-05 2027-10-04T19:00:00.000Z'); // and back on 3 October
+});
+
+test('Tuesday names, own entries and withdrawing', async (t) => {
+  const app = createApp({ dbPath: ':memory:', password: 'pw' }).listen(0);
+  t.after(() => { app.closeAllConnections(); app.close(); });
+  await once(app, 'listening');
+  const base = `http://127.0.0.1:${app.address().port}`;
+  let cookie = '';
+  const call = async (method, p, body) => {
+    const r = await fetch(base + p, { method, headers: { cookie, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body) });
+    const text = await r.text();
+    return { status: r.status, headers: r.headers, text, json: /json/.test(r.headers.get('content-type')) ? JSON.parse(text) : null };
+  };
+  const state = async () => (await call('GET', '/api/state')).json;
+
+  const sam = (await call('POST', '/api/tuesday', { first: 'Sam', last: 'Privatename', newbie: true })).json;
+  assert.equal((await call('POST', '/api/tuesday', { first: 'sam', last: 'privatename' })).status, 409);
+  assert.equal((await call('POST', '/api/tuesday', { first: 'Sam', last: '' })).status, 400);
+  assert.equal((await call('POST', '/api/tuesday', { first: 'Bot', last: 'Bot', website: 'x' })).status, 400);
+  assert.deepEqual((await state()).tuesday.going, [{ name: 'Sam P.', newbie: true }]);
+
+  const fast = (await call('POST', '/api/enter', { first: 'Fast', last: 'One', role: 'Runner', fiveK: 1200 })).json;
+  const slow = (await call('POST', '/api/enter', { first: 'Slow', last: 'One', role: 'Walker', fiveK: 3600 })).json;
+  const mine = (await call('POST', '/api/mine', { tokens: [fast.token, sam.token, 'nope', 7, null] })).json;
+  assert.deepEqual(mine.trot.map((e) => [e.name, e.start]), [['Fast O.', '9:46:24']]);
+  assert.deepEqual(mine.tuesday.map((e) => e.name), ['Sam P.']);
+  assert.equal((await call('POST', '/api/withdraw', { token: 'f'.repeat(32) })).status, 404);
+  assert.equal((await call('POST', '/api/withdraw', { token: null })).status, 404);
+  assert.equal((await call('POST', '/api/withdraw', { token: slow.token })).status, 200);
+  assert.deepEqual((await state()).starters.map((s) => s.start), ['9:34:48']);
+  assert.equal((await call('POST', '/api/withdraw', { token: sam.token })).status, 200);
+  assert.equal((await state()).tuesday.going.length, 0);
+  assert.equal((await call('POST', '/api/tuesday', { first: 'Sam', last: 'Privatename' })).status, 200);
+
+  assert.equal((await call('POST', '/api/organiser/tuesday/2/remove', {})).status, 401);
+  cookie = (await call('POST', '/api/login', { password: 'pw' })).headers.get('set-cookie').split(';')[0];
+  const org = await call('GET', '/api/organiser');
+  assert.ok(!org.text.includes(fast.token));
+  assert.equal((await call('POST', '/api/organiser/tuesday/2/remove', {})).status, 200);
+  assert.equal((await state()).tuesday.going.length, 0);
+  await call('POST', '/api/organiser/settings', { open: false, notice: 'No run this week', meeting: 'The ramp, by the river' });
+  assert.equal((await state()).notice, 'No run this week');
+  assert.equal((await call('POST', '/api/withdraw', { token: fast.token })).status, 403);
+
+  const cal = (await call('GET', '/tuesday.ics')).text;
+  assert.match(cal, /DTSTART;TZID=Australia\/Melbourne:\d{8}T060000\r\n/);
+  assert.match(cal, /LOCATION:The ramp\\, by the river\r\n/);
+  assert.match((await call('GET', '/pelican-trot.ics')).text, /:20270103T090000\r\n/);
+  const css = await call('GET', '/style.css');
+  assert.equal((await fetch(`${base}/style.css`, { headers: { 'if-none-match': css.headers.get('etag') } })).status, 304);
 });

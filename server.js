@@ -1,9 +1,11 @@
 import http from 'node:http';
 import { readFileSync, mkdirSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { nextRun, trotIcs, tuesdayIcs } from './calendar.js';
 import { RACE, slowest5k, projectedSeconds, startSeconds, clock, minSec } from './public/handicap.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -22,7 +24,16 @@ const STATIC = {
   '/logo.png': ['logo.png', 'image/png'],
   '/icon.png': ['icon.png', 'image/png'],
   '/river-logo.jpg': ['river-logo.jpg', 'image/jpeg'],
+  '/share.jpg': ['share.jpg', 'image/jpeg'],
 };
+const pack = (type, body) => ({
+  type, body,
+  etag: `"${createHash('sha256').update(body).digest('hex').slice(0, 20)}"`,
+  gzip: /^text\//.test(type) ? gzipSync(body) : null,
+  cache: type === 'font/woff2' ? 'public, max-age=31536000' : type.startsWith('image/') ? 'public, max-age=86400' : 'no-cache',
+});
+// Link previews need a full address. Railway sets its variable to the custom domain once there is one.
+const SITE = process.env.SITE_URL ?? (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : '');
 
 const LAYOUT = readFileSync(path.join(ROOT, 'pages/layout.html'), 'utf8');
 const PAGES = Object.fromEntries([
@@ -33,9 +44,15 @@ const PAGES = Object.fromEntries([
   ['/start-list', 'start-list', 'Pelican Trot start list | Patterson River Runners', 'Who is running the Pelican Trot on Sunday 3 January 2027, and when they start.'],
 ].map(([url, file, title, description]) => [url, LAYOUT
   .replaceAll('{{title}}', title)
-  .replace('{{description}}', description)
+  .replaceAll('{{description}}', description)
+  .replaceAll('{{site}}', SITE)
+  .replace('{{path}}', url)
   .replace(`<a href="${url}">`, `<a href="${url}" aria-current="page">`)
   .replace('{{body}}', () => readFileSync(path.join(ROOT, `pages/${file}.html`), 'utf8'))]));
+const FILES = Object.fromEntries([
+  ...Object.entries(STATIC).map(([url, [file, type]]) => [url, pack(type, readFileSync(path.join(ROOT, 'public', file)))]),
+  ...Object.entries(PAGES).map(([url, html]) => [url, pack('text/html; charset=utf-8', Buffer.from(html))]),
+]);
 
 class Bad extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
@@ -45,14 +62,20 @@ const tidy = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').
 const digest = (s) => createHash('sha256').update(String(s)).digest();
 const same = (a, b) => timingSafeEqual(digest(a), digest(b));
 
-export function parseEntry(b) {
+function parseName(b) {
   const first = tidy(b.first, 40);
   const last = tidy(b.last, 40);
+  if (!first) throw new Bad('Enter a first name.');
+  if (!last) throw new Bad('Enter a surname.');
+  return { first, last };
+}
+const shortName = (e) => `${e.first} ${[...e.last][0].toUpperCase()}.`;
+
+export function parseEntry(b) {
+  const { first, last } = parseName(b);
   const email = tidy(b.email, 120);
   const role = b.role;
   const plans = b.plans ?? '';
-  if (!first) throw new Bad('Enter a first name.');
-  if (!last) throw new Bad('Enter a surname.');
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Bad('That email address looks incomplete.');
   if (!ROLES.includes(role)) throw new Bad('Choose running, walking or volunteering.');
   if (!PLANS.includes(plans)) throw new Bad('Choose one of the after-run options.');
@@ -81,9 +104,15 @@ export function createApp({ dbPath, password }) {
       created TEXT NOT NULL, first TEXT NOT NULL, last TEXT NOT NULL,
       email TEXT NOT NULL, role TEXT NOT NULL, plans TEXT NOT NULL,
       fiveK INTEGER, withdrawn INTEGER NOT NULL DEFAULT 0);
-    CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`);
+    CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS tuesday (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      created TEXT NOT NULL, run TEXT NOT NULL, first TEXT NOT NULL, last TEXT NOT NULL,
+      newbie INTEGER NOT NULL, token TEXT NOT NULL, withdrawn INTEGER NOT NULL DEFAULT 0);`);
+  // Databases made before entrants could withdraw themselves have no token column.
+  if (!db.prepare('PRAGMA table_info(entries)').all().some((c) => c.name === 'token')) db.exec('ALTER TABLE entries ADD COLUMN token TEXT');
 
-  const defaults = { open: '1', meeting: 'Patterson River boat ramp, by the Parks Victoria building', mapUrl: '', 
+  const defaults = { open: '1', meeting: 'Patterson River boat ramp, by the Parks Victoria building', mapUrl: '', notice: '',
     facebookUrl: 'https://www.facebook.com/share/1DXVBVBNUV/', chatUrl: 'https://m.me/ch/AbZEMJz97XbC20dW/' };
   const settings = () => {
     const out = { ...defaults };
@@ -105,20 +134,23 @@ export function createApp({ dbPath, password }) {
   // Slowest first is start order; volunteers go last.
   const allEntries = () => {
     const slow = slowest();
-    return db.prepare('SELECT * FROM entries ORDER BY withdrawn, fiveK IS NULL, fiveK DESC, first, last').all().map((e) => withStart(e, slow));
+    return db.prepare('SELECT * FROM entries ORDER BY withdrawn, fiveK IS NULL, fiveK DESC, first, last').all().map(({ token, ...e }) => withStart(e, slow));
   };
 
   const assertNew = (e, exceptId = 0) => {
     const key = (x) => `${x.first} ${x.last}`.toLowerCase();
     const clash = db.prepare('SELECT id, first, last FROM entries WHERE withdrawn = 0').all()
       .some((r) => r.id !== exceptId && key(r) === key(e));
-    if (clash) throw new Bad(`${e.first} ${e.last} is already entered. To change a time, speak to an organiser. If you share a name, add your middle initial.`, 409);
+    if (clash) throw new Bad(`${e.first} ${e.last} is already entered. To change a time, withdraw it on the device you entered from and enter again, or ask an organiser. If you share a name, add your middle initial.`, 409);
   };
   const insert = (e) => {
     assertNew(e);
-    db.prepare('INSERT INTO entries (created, first, last, email, role, plans, fiveK) VALUES (?,?,?,?,?,?,?)')
-      .run(new Date().toISOString(), e.first, e.last, e.email, e.role, e.plans, e.fiveK);
+    const token = randomBytes(16).toString('hex');
+    db.prepare('INSERT INTO entries (created, first, last, email, role, plans, fiveK, token) VALUES (?,?,?,?,?,?,?,?)')
+      .run(new Date().toISOString(), e.first, e.last, e.email, e.role, e.plans, e.fiveK, token);
+    return token;
   };
+  const going = () => db.prepare('SELECT id, first, last, newbie FROM tuesday WHERE run = ? AND withdrawn = 0 ORDER BY id').all(nextRun().date);
 
   const sessions = new Map();
   const signedIn = (req) => {
@@ -158,9 +190,10 @@ export function createApp({ dbPath, password }) {
     const active = allEntries().filter((e) => !e.withdrawn);
     return {
       open: s.open === '1', slowest: slowest(), meeting: s.meeting, mapUrl: s.mapUrl, facebookUrl: s.facebookUrl, chatUrl: s.chatUrl,
+      notice: s.notice, tuesday: { ...nextRun(), going: going().map((e) => ({ name: shortName(e), newbie: !!e.newbie })) },
       volunteers: active.filter((e) => e.role === 'Volunteer').length,
       starters: active.filter((e) => e.fiveK != null)
-        .map((e) => ({ name: `${e.first} ${[...e.last][0].toUpperCase()}.`, role: e.role, start: e.start })),
+        .map((e) => ({ name: shortName(e), role: e.role, start: e.start })),
     };
   };
 
@@ -174,8 +207,47 @@ export function createApp({ dbPath, password }) {
       if (body.website) throw new Bad('Could not accept that entry.'); // hidden field only bots fill in
       if (settings().open !== '1') throw new Bad('Entries are closed.', 403);
       const e = parseEntry(body);
-      insert(e);
-      return { first: e.first, role: e.role, start: withStart(e, slowest()).start };
+      const token = insert(e);
+      return { first: e.first, role: e.role, start: withStart(e, slowest()).start, token };
+    }
+
+    if (route === 'POST /api/tuesday') {
+      limit(req, 'tuesday', 20, 10 * 60_000);
+      const body = await readJson(req);
+      if (body.website) throw new Bad('Could not add that name.');
+      const e = parseName(body);
+      if (going().some((g) => `${g.first} ${g.last}`.toLowerCase() === `${e.first} ${e.last}`.toLowerCase())) throw new Bad('That name is already in for Tuesday.', 409);
+      const token = randomBytes(16).toString('hex');
+      const run = nextRun().date;
+      db.prepare('INSERT INTO tuesday (created, run, first, last, newbie, token) VALUES (?,?,?,?,?,?)')
+        .run(new Date().toISOString(), run, e.first, e.last, body.newbie ? 1 : 0, token);
+      return { first: e.first, run, token };
+    }
+
+    // The token from signing up stays on that person's device and only opens their own entry.
+    if (route === 'POST /api/mine') {
+      limit(req, 'mine', 300, 10 * 60_000);
+      const { tokens } = await readJson(req);
+      if (!Array.isArray(tokens)) throw new Bad('Could not read that.');
+      const slow = slowest();
+      const find = (sql, ...args) => tokens.slice(0, 20).flatMap((t) => (typeof t === 'string' ? db.prepare(sql).all(t, ...args).map((e) => ({ token: t, ...e })) : []));
+      return {
+        trot: find('SELECT first, last, role, fiveK FROM entries WHERE token = ? AND withdrawn = 0')
+          .map((e) => ({ token: e.token, name: shortName(e), role: e.role, start: withStart(e, slow).start })),
+        tuesday: find('SELECT first, last FROM tuesday WHERE token = ? AND run = ? AND withdrawn = 0', nextRun().date)
+          .map((e) => ({ token: e.token, name: shortName(e) })),
+      };
+    }
+    if (route === 'POST /api/withdraw') {
+      limit(req, 'withdraw', 30, 10 * 60_000);
+      const { token } = await readJson(req);
+      if (typeof token !== 'string' || !/^[a-f0-9]{32}$/.test(token)) throw new Bad('Entry not found.', 404);
+      if (db.prepare('UPDATE tuesday SET withdrawn = 1 WHERE token = ? AND withdrawn = 0').run(token).changes) return { ok: true };
+      if (!db.prepare('SELECT 1 FROM entries WHERE token = ? AND withdrawn = 0').get(token)) throw new Bad('Entry not found.', 404);
+      // Withdrawing can move everyone's time, so after entries close it goes through an organiser.
+      if (settings().open !== '1') throw new Bad('Start times are final. Tell an organiser if you can’t make it.', 403);
+      db.prepare('UPDATE entries SET withdrawn = 1 WHERE token = ?').run(token);
+      return { ok: true };
     }
 
     if (route === 'POST /api/login') {
@@ -193,7 +265,7 @@ export function createApp({ dbPath, password }) {
     const token = signedIn(req);
     if (!token) throw new Bad('Sign in first.', 401);
 
-    if (route === 'GET /api/organiser') return { settings: settings(), entries: allEntries() };
+    if (route === 'GET /api/organiser') return { settings: settings(), entries: allEntries(), tuesday: { ...nextRun(), going: going() } };
     if (route === 'POST /api/organiser/logout') { sessions.delete(token); return { ok: true, _cookie: 'sid=; Path=/; Max-Age=0' }; }
     if (route === 'POST /api/organiser/entries') { insert(parseEntry(await readJson(req))); return { ok: true }; }
     if (route === 'POST /api/organiser/settings') {
@@ -206,9 +278,15 @@ export function createApp({ dbPath, password }) {
       if (chatUrl && !/^https:\/\/(m\.me|(www\.)?messenger\.com)\//i.test(chatUrl)) throw new Bad('The group chat link must start with https://m.me/');
       setSetting('facebookUrl', facebookUrl);
       setSetting('chatUrl', chatUrl);
+      setSetting('notice', tidy(b.notice, 200));
       setSetting('open', b.open ? '1' : '0');
       setSetting('meeting', tidy(b.meeting, 200));
       setSetting('mapUrl', mapUrl);
+      return { ok: true };
+    }
+    const out = /^POST \/api\/organiser\/tuesday\/(\d+)\/remove$/.exec(route);
+    if (out) {
+      if (!db.prepare('UPDATE tuesday SET withdrawn = 1 WHERE id = ?').run(Number(out[1])).changes) throw new Bad('Name not found.', 404);
       return { ok: true };
     }
     const m = /^PUT \/api\/organiser\/entries\/(\d+)$/.exec(route);
@@ -244,12 +322,17 @@ export function createApp({ dbPath, password }) {
         if (_csv) return send(200, 'text/csv; charset=utf-8', _csv, { ...headers, 'Content-Disposition': 'attachment; filename="pelican-trot-entries.csv"' });
         return send(200, 'application/json', JSON.stringify(out), headers);
       }
-      if (['GET', 'HEAD'].includes(req.method) && Object.hasOwn(PAGES, url.pathname)) {
-        return send(200, 'text/html; charset=utf-8', PAGES[url.pathname], { 'Cache-Control': 'no-cache' });
+      const get = ['GET', 'HEAD'].includes(req.method);
+      const ics = { '/tuesday.ics': tuesdayIcs, '/pelican-trot.ics': trotIcs };
+      if (get && Object.hasOwn(ics, url.pathname)) {
+        return send(200, 'text/calendar; charset=utf-8', ics[url.pathname](settings().meeting), { 'Cache-Control': 'no-cache' });
       }
-      const file = Object.hasOwn(STATIC, url.pathname) && ['GET', 'HEAD'].includes(req.method) && STATIC[url.pathname];
+      const file = get && Object.hasOwn(FILES, url.pathname) && FILES[url.pathname];
       if (!file) return send(404, 'text/plain; charset=utf-8', 'Page not found');
-      send(200, file[1], readFileSync(path.join(ROOT, 'public', file[0])), { 'Cache-Control': file[1] === 'font/woff2' ? 'public, max-age=31536000' : 'no-cache' });
+      const headers = { 'Cache-Control': file.cache, ETag: file.etag, ...(file.gzip && { Vary: 'Accept-Encoding' }) };
+      if (req.headers['if-none-match']?.includes(file.etag)) { res.writeHead(304, headers); return res.end(); }
+      if (file.gzip && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) return send(200, file.type, file.gzip, { ...headers, 'Content-Encoding': 'gzip' });
+      send(200, file.type, file.body, headers);
     } catch (err) {
       if (!(err instanceof Bad)) console.error(err);
       send(err.status ?? 500, 'application/json', JSON.stringify({ error: err instanceof Bad ? err.message : 'Something went wrong. Try again.' }));

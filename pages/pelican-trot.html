@@ -1,7 +1,7 @@
 <div class="page-head"><div class="wrap">
   <h1>Pelican <b>Trot</b></h1>
   <p class="lead">A 5.8km handicap. The slowest runners leave first, the fastest leave last, and everyone is due at the finish together.</p>
-  <p class="actions"><a class="btn" href="/enter">Enter the Trot</a><a class="plain" href="/start-list">See who’s in</a></p>
+  <p class="actions"><a class="btn" href="/enter">Enter the Trot</a><a class="plain" href="/start-list">See who’s in</a><a href="/pelican-trot.ics">Add it to your calendar</a></p>
 </div></div>
 <section class="wrap split">
   <dl class="facts">
@@ -32,6 +32,13 @@
       </fieldset>
       <p id="calc-out" aria-live="polite">Your estimated start shows up here.</p>
     </form>
-    <div class="chart" id="lanes" role="img" aria-label="Start times by 5km time"></div>
+    <div class="race">
+      <div class="lanes" id="lanes" role="img" aria-label="Start times by 5km time"></div>
+      <div class="race-bar">
+        <button class="btn" type="button" id="play">Play the race</button>
+        <label class="scrub"><span class="race-clock" id="race-clock">9:00:00</span><input type="range" id="scrub" min="0" max="1000" value="620" aria-label="Move through the race"></label>
+      </div>
+      <p class="hint" id="race-note"></p>
+    </div>
   </div>
 </section>

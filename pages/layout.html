@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{title}}</title>
 <meta name="description" content="{{description}}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Patterson River Runners">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:url" content="{{site}}{{path}}">
+<meta property="og:image" content="{{site}}/share.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#272b6a">
 <link rel="icon" href="/icon.png">
 <link rel="apple-touch-icon" href="/icon.png">
@@ -17,10 +25,11 @@
   <a class="club" href="/"><img src="/logo.png" width="300" height="251" alt=""><span>Patterson <b>River</b> Runners</span></a>
   <nav aria-label="Main"><a href="/tuesday-run">Tuesday run</a><a href="/pelican-trot">Pelican Trot</a><a href="/start-list">Start list</a><a href="/enter">Enter</a></nav>
 </header>
+<p class="notice" id="notice" role="status" hidden></p>
 <main id="main">
 {{body}}
 </main>
-<footer class="wrap"><span>Patterson River Runners</span><span data-link="facebookUrl" hidden><a>Facebook</a></span><a href="/organiser">Organiser sign in</a></footer>
+<footer class="wrap"><span>Patterson River Runners</span><button class="link" data-share>Invite a mate</button><span data-link="facebookUrl" hidden><a>Facebook</a></span><a href="/organiser">Organiser sign in</a></footer>
 <script type="module" src="/site.js"></script>
 </body>
 </html>

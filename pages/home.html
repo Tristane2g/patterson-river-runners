@@ -1,31 +1,57 @@
 <div class="hero">
-  <div class="hero-text">
+  <img src="/river-logo.jpg" width="1080" height="1194" fetchpriority="high" alt="The Patterson River Runners logo, a running pelican with a doughnut in its bill, over the river at sunrise">
+  <div class="wrap hero-text">
     <h1>Run the river <b>with us</b></h1>
     <p class="when">Every Tuesday, 6:00am</p>
-    <p class="lead">We’re Patterson River Runners. We run a lap around the river every Tuesday morning, and it’s free.</p>
-    <p class="actions"><a class="btn" href="/tuesday-run">Join us on Tuesday</a><span data-link="facebookUrl" hidden><a>Find us on Facebook</a></span></p>
+    <p class="lead">A lap around Patterson River as the day starts. It’s free, and there’s always room for one more.</p>
+    <p class="actions"><a class="btn" href="#next">I’m in for Tuesday</a><a href="/tuesday-run">How it works</a></p>
   </div>
-  <img src="/river-logo.jpg" width="1080" height="1194" alt="The Patterson River Runners logo, a running pelican with a doughnut in its bill, over the river at sunrise">
 </div>
-<section class="wrap split" aria-labelledby="tue-h">
-  <div>
-    <h2 id="tue-h">One lap, every Tuesday</h2>
-    <dl class="facts">
-      <div><dt>When</dt><dd>Every Tuesday, 6:00am</dd></div>
-      <div><dt>Where</dt><dd data-spot>Patterson River boat ramp, by the Parks Victoria building</dd></div>
-      <div><dt>Cost</dt><dd>Free</dd></div>
-    </dl>
-  </div>
-  <img class="photo" src="/photo-river.jpg" width="1400" height="1052" alt="Eleven runners smiling for a selfie with Patterson River behind them">
-</section>
-<section class="tint" aria-labelledby="us-h">
-  <div class="wrap">
-    <h2 id="us-h">Look for the pelican</h2>
-    <p class="after-h">It’s on our singlets, and it’s holding a doughnut. Hard to miss.</p>
-    <div class="photos two">
-      <img class="photo" src="/photo-medals.jpg" width="1351" height="1121" loading="lazy" alt="Runners in pelican singlets wearing fun run medals">
-      <img class="photo" src="/photo-singlets.jpg" width="1000" height="880" loading="lazy" alt="Three runners in white Patterson River Runners singlets">
+<section class="next" id="next" aria-labelledby="next-h">
+  <div class="wrap next-grid">
+    <div>
+      <h2 id="next-h">Next run: <span id="run-day">Tuesday, 6:00am</span></h2>
+      <p class="count" id="countdown" role="timer" hidden></p>
+      <p class="going" id="going-n">Tell us you’re coming and we’ll look out for you.</p>
+      <ul class="names-in" id="going" hidden></ul>
+      <p class="actions"><a href="/tuesday.ics">Add it to your calendar</a><button class="link" data-share>Invite a mate</button></p>
     </div>
+    <div class="card">
+      <form id="rsvp" novalidate>
+        <div class="pair">
+          <label>First name<input name="first" autocomplete="given-name" maxlength="40" required></label>
+          <label>Surname<input name="last" autocomplete="family-name" maxlength="40" required></label>
+        </div>
+        <label class="check"><input type="checkbox" name="newbie"> It’s my first time</label>
+        <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+        <p class="error" id="rsvp-error" role="alert"></p>
+        <button class="btn" type="submit">I’m in for Tuesday</button>
+        <p class="hint">Your first name and surname initial show here until the run. You can also just turn up.</p>
+      </form>
+      <div id="rsvp-mine" class="mine" aria-live="polite" hidden></div>
+    </div>
+  </div>
+</section>
+<section class="wrap split middle" aria-labelledby="first-h">
+  <img class="photo" src="/photo-singlets.jpg" width="1000" height="880" loading="lazy" alt="Three runners in white Patterson River Runners singlets">
+  <div>
+    <h2 id="first-h">First time? Look for the pelican</h2>
+    <ol class="steps">
+      <li><b>Find the boat ramp.</b> We meet at the <span data-spot>Patterson River boat ramp, by the Parks Victoria building</span>.</li>
+      <li><b>Spot the singlets.</b> They have a pelican carrying a doughnut. Hard to miss.</li>
+      <li><b>Run the river.</b> One lap, 6:00am, free.</li>
+    </ol>
+    <p class="actions"><span data-link="chatUrl" hidden><a class="btn">Say hi in the group chat</a></span><span data-link="facebookUrl" hidden><a>Find us on Facebook</a></span></p>
+  </div>
+</section>
+<section class="strip" aria-label="Photos of the club">
+  <img src="/photo-river.jpg" width="1400" height="1052" loading="lazy" alt="Eleven runners smiling for a selfie with Patterson River behind them">
+  <img src="/photo-medals.jpg" width="1351" height="1121" loading="lazy" alt="Runners in pelican singlets wearing fun run medals">
+</section>
+<section class="invite" aria-labelledby="invite-h">
+  <div class="wrap">
+    <h2 id="invite-h">Six is easier with a mate</h2>
+    <button class="btn" data-share>Invite a mate</button>
   </div>
 </section>
 <p class="wrap also">Also coming up: <a href="/pelican-trot">the Pelican Trot</a>, our handicap run on Sunday 3 January.</p>
