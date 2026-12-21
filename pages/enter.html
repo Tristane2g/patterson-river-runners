@@ -1,0 +1,41 @@
+<div class="page-head"><div class="wrap">
+  <h1>Enter the Trot</h1>
+  <p class="lead">Sunday 3 January 2027, first start 9:00am. It’s free. Add your 5km time and see your estimated start straight away.</p>
+</div></div>
+<section class="wrap enter-grid">
+  <div>
+        <p id="closed" hidden>Entries are closed and start times are final. Speak to an organiser if you still want to run.</p>
+        <form id="form" novalidate>
+          <fieldset class="roles"><legend>I’m</legend>
+            <label><input type="radio" name="role" value="Runner" checked><span>Running</span></label>
+            <label><input type="radio" name="role" value="Walker"><span>Walking</span></label>
+            <label><input type="radio" name="role" value="Volunteer"><span>Volunteering</span></label>
+          </fieldset>
+          <div class="pair">
+            <label>First name<input name="first" autocomplete="given-name" maxlength="40" required></label>
+            <label>Surname<input name="last" autocomplete="family-name" maxlength="40" required></label>
+          </div>
+          <fieldset id="time"><legend>Current 5km time</legend>
+            <div class="time">
+              <label><input name="min" inputmode="numeric" maxlength="2" placeholder="30"><span>min</span></label>
+              <label><input name="sec" inputmode="numeric" maxlength="2" placeholder="00"><span>sec</span></label>
+            </div>
+            <p class="hint">What you’d run today, not your best ever. A guess is fine.</p>
+          </fieldset>
+          <label>Email (optional)<input name="email" type="email" autocomplete="email" maxlength="120"></label>
+          <label>After the run (optional)
+            <select name="plans"><option value="">Not sure yet</option><option value="Coffee/Food">Staying for coffee or food</option><option value="Heading off">Heading off</option></select>
+          </label>
+          <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+          <p class="error" id="error" role="alert"></p>
+          <button class="btn" type="submit">Enter the Trot</button>
+          <p class="hint">Your first name, surname initial and start time go on the public start list. Final times go up there once entries close. Only organisers see your email.</p>
+        </form>
+  </div>
+  <aside class="bib" id="bib" aria-live="polite">
+    <p id="bib-top">Your estimated start</p>
+    <p class="bib-time" id="bib-time">9:–:–</p>
+    <p id="bib-note">Add your 5km time to see it.</p>
+    <p id="bib-link" hidden><a href="/start-list">See the start list</a></p>
+  </aside>
+</section>

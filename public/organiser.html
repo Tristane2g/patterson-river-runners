@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Organiser | Pelican Trot</title>
+<link rel="icon" href="/icon.png"><link rel="stylesheet" href="/style.css">
+</head>
+<body class="org">
+<header class="wrap top"><a class="club" href="/"><img src="/logo.png" width="300" height="251" alt=""><span>Patterson <b>River</b> Runners</span></a><button class="link" id="logout" hidden>Sign out</button></header>
+<main class="wrap">
+  <h1>Pelican Trot start sheet</h1>
+  <form id="login" hidden>
+    <label>Organiser password<input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="btn">Sign in</button>
+  </form>
+  <p class="error" id="msg" role="alert"></p>
+  <div id="panel" hidden>
+    <p class="bar-actions"><strong id="total"></strong><a href="/api/organiser/entries.csv">Download spreadsheet</a><button class="link" id="print">Print start sheet</button><button class="link" id="add">Add an entry</button></p>
+    <form id="edit" hidden>
+      <h2 id="edit-h">Add an entry</h2>
+      <div class="pair"><label>First name<input name="first" maxlength="40"></label><label>Surname<input name="last" maxlength="40"></label></div>
+      <div class="pair">
+        <label>Taking part as<select name="role"><option>Runner</option><option>Walker</option><option>Volunteer</option></select></label>
+        <label>5km time (min:sec)<input name="time" placeholder="28:30"></label>
+      </div>
+      <div class="pair">
+        <label>Email<input name="email" type="email" maxlength="120"></label>
+        <label>After the run<select name="plans"><option value="">Not sure yet</option><option>Coffee/Food</option><option>Heading off</option></select></label>
+      </div>
+      <label class="check"><input type="checkbox" name="withdrawn"> Withdrawn (hidden from the start list)</label>
+      <p><button class="btn">Save entry</button> <button type="button" class="link" id="cancel">Cancel</button></p>
+    </form>
+    <div class="scroll"><table><thead><tr><th id="start-h">Start</th><th>Name</th><th>As</th><th>5km</th><th>5.8km</th><th class="np">Email</th><th class="np">After</th><th class="np"></th></tr></thead><tbody id="rows"></tbody></table></div>
+    <form id="settings">
+      <h2>Website settings</h2>
+      <label>Meeting spot (Trot and Tuesday run)<input name="meeting" maxlength="200" ></label>
+      <label>Map link<input name="mapUrl" type="url" maxlength="500" placeholder="https://"></label>
+      <label>Facebook page link<input name="facebookUrl" type="url" maxlength="500" placeholder="https://www.facebook.com/"></label>
+      <label>Group chat invite link (public on the Tuesday page; clear it to hide)<input name="chatUrl" type="url" maxlength="500" placeholder="https://m.me/"></label>
+      <label class="check"><input type="checkbox" name="open"> Entries are open</label>
+      <p class="hint">Untick this after the last entry to make start times final: the slowest entrant moves to 9:00 and everyone else is timed off them. Any change after that recalculates the list, so reprint it.</p>
+      <button class="btn">Save settings</button>
+    </form>
+  </div>
+</main>
+<script type="module" src="/organiser.js"></script>
+</body>
+</html>
