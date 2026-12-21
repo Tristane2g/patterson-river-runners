@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pelican Trot 2027 | Patterson River Run Club</title>
+<meta name="description" content="Enter the Pelican Trot, a 5.8km handicap run on Sunday 3 January 2027 at 9am. Patterson River Run Club runs every Tuesday at 6am.">
+<meta name="theme-color" content="#ffb9a5">
+<link rel="icon" href="/pelican.svg">
+<link rel="preload" href="/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="hero">
+  <header class="wrap top">
+    <a class="club" href="/">Patterson River Run Club</a>
+    <nav aria-label="Main"><a href="#tuesday">Tuesday run</a><a href="#starters">Start list</a><a href="#enter">Enter</a></nav>
+  </header>
+  <div class="wrap hero-grid">
+    <div>
+      <h1>Pelican Trot</h1>
+      <p class="when">Sunday 3 January 2027, 9:00am</p>
+      <p class="lead">A 5.8km handicap. The slowest runners leave first, the fastest leave last, and everyone is due at the finish together.</p>
+      <p class="actions"><a class="btn" href="#enter">Get your start time</a><a class="plain" href="#starters">See who’s in</a></p>
+    </div>
+    <img src="/pelican.svg" width="560" height="500" alt="">
+  </div>
+</div>
+
+<main id="main">
+  <section class="wrap" aria-labelledby="how-h">
+    <div class="split">
+      <h2 id="how-h">First across the line wins, whatever your pace</h2>
+      <div>
+        <p>Your current 5km time sets your start. We stretch it out to 5.8km, then hold you back just long enough that a perfect run gets you home at 9:58.</p>
+        <p>It works. Last January, places 5 to 35 all finished within two and a half minutes of each other.</p>
+      </div>
+    </div>
+    <div class="chart" role="img" aria-label="Start times by 5km time. 50 minutes starts at 9:00, 40 minutes at 9:11:36, 30 minutes at 9:23:12, 25 minutes at 9:29:00 and 20 minutes at 9:34:48. All are due to finish at 9:58.">
+      <div class="lanes" id="lanes"></div>
+    </div>
+  </section>
+
+  <section class="enter" id="enter" aria-labelledby="enter-h">
+    <div class="wrap enter-grid">
+      <div>
+        <h2 id="enter-h">Enter the Trot</h2>
+        <p id="closed" hidden>Entries are closed. Speak to an organiser if you still want to run.</p>
+        <form id="form" novalidate>
+          <fieldset class="roles"><legend>I’m</legend>
+            <label><input type="radio" name="role" value="Runner" checked><span>Running</span></label>
+            <label><input type="radio" name="role" value="Walker"><span>Walking</span></label>
+            <label><input type="radio" name="role" value="Volunteer"><span>Volunteering</span></label>
+          </fieldset>
+          <div class="pair">
+            <label>First name<input name="first" autocomplete="given-name" maxlength="40" required></label>
+            <label>Surname<input name="last" autocomplete="family-name" maxlength="40" required></label>
+          </div>
+          <fieldset id="time"><legend>Current 5km time</legend>
+            <div class="time">
+              <label><input name="min" inputmode="numeric" maxlength="2" placeholder="30"><span>min</span></label>
+              <label><input name="sec" inputmode="numeric" maxlength="2" placeholder="00"><span>sec</span></label>
+            </div>
+            <p class="hint">What you’d run today, not your best ever. A guess is fine.</p>
+          </fieldset>
+          <label>Email (optional)<input name="email" type="email" autocomplete="email" maxlength="120"></label>
+          <label>After the run (optional)
+            <select name="plans"><option value="">Not sure yet</option><option value="Coffee/Food">Staying for coffee or food</option><option value="Heading off">Heading off</option></select>
+          </label>
+          <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+          <p class="error" id="error" role="alert"></p>
+          <button class="btn" type="submit">Enter the Trot</button>
+          <p class="hint">Your first name, surname initial and start time go on the public start list. Only organisers see your email.</p>
+        </form>
+      </div>
+      <aside class="bib" id="bib" aria-live="polite">
+        <p id="bib-top">Your start time</p>
+        <p class="bib-time" id="bib-time">9:–:–</p>
+        <p id="bib-note">Add your 5km time to see it.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="wrap" id="starters" aria-labelledby="starters-h">
+    <h2 id="starters-h">Start list</h2>
+    <p id="count" class="muted">Loading the start list…</p>
+    <ol class="starters" id="list"></ol>
+  </section>
+
+  <section class="tuesday" id="tuesday" aria-labelledby="tue-h">
+    <div class="wrap split">
+      <h2 id="tue-h">Every Tuesday, 6am, Patterson River</h2>
+      <div>
+        <p>Our weekly run is on every Tuesday morning. The Pelican Trot meets at the same spot.</p>
+        <p class="spot"><strong>Meeting spot</strong><span id="spot">To be confirmed</span></p>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="wrap"><span>Patterson River Run Club</span><a href="/organiser">Organiser sign in</a></footer>
+<script type="module" src="/site.js"></script>
+</body>
+</html>
