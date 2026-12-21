@@ -54,6 +54,7 @@ test('entries, privacy and organiser access', async (t) => {
   await call('POST', '/api/organiser/settings', { open: true });
   await call('PUT', '/api/organiser/entries/3', { ...a, first: 'Slow', fiveK: 2700, withdrawn: true });
   assert.equal((await call('POST', '/api/organiser/settings', { open: true, facebookUrl: 'https://evil.example/' })).status, 400);
+  assert.equal((await call('POST', '/api/organiser/settings', { open: true, chatUrl: 'https://evil.example/' })).status, 400);
   assert.equal((await call('PUT', '/api/organiser/entries/1', { ...a, withdrawn: true })).status, 200);
   assert.equal(JSON.parse((await call('GET', '/api/state')).text).starters.length, 0);
   assert.equal((await call('POST', '/api/organiser/settings', { open: false, meeting: 'X' })).status, 200);
