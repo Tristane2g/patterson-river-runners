@@ -15,19 +15,18 @@ function fiveK() {
 }
 
 const pct = (sec) => `${((sec - RACE.startSeconds) / projectedSeconds(slowest)) * 100}%`;
-function drawLanes(mine) {
+function drawLanes() {
+  if (!$('lanes')) return;
   const lanes = [...new Set([slowest, 2400, 1800, 1500, 1200])].filter((t) => t <= slowest).map((t) => ({ t }));
-  if (mine) lanes.push({ t: mine, you: true });
-  lanes.sort((a, b) => b.t - a.t);
-  $('lanes').replaceChildren(...lanes.map(({ t, you }) => {
-    const row = el('div', you ? 'lane you' : 'lane');
+  $('lanes').replaceChildren(...lanes.map(({ t }) => {
+    const row = el('div', 'lane');
     const track = el('div', 'track');
     const bar = el('div', 'bar');
     bar.style.left = pct(startSeconds(t, slowest));
     const label = el('span', 'at', clock(startSeconds(t, slowest)));
     bar.append(label);
     track.append(bar);
-    row.append(el('span', 'who', you ? `You, ${minSec(t)}` : `${minSec(t)} 5km`), track);
+    row.append(el('span', 'who', `${minSec(t)} 5km`), track);
     return row;
   }), el('p', 'finish', `Everyone due ${clock(finishSeconds(slowest))}`));
   $('lanes').setAttribute('aria-label', `${open ? 'Estimated' : 'Final'} start by 5km time. ${lanes.map(({ t }) => `${minSec(t)} starts at ${clock(startSeconds(t, slowest))}`).join(', ')}. Everyone is due to finish at ${clock(finishSeconds(slowest))}.`);
@@ -38,11 +37,11 @@ function refresh() {
   $('time').hidden = volunteer;
   const t = volunteer ? null : fiveK();
   $('bib').classList.remove('done');
+  $('bib-link').hidden = true;
   $('bib-top').textContent = volunteer ? 'Volunteering' : 'Your estimated start';
   $('bib-time').textContent = volunteer ? 'Thanks' : t ? clock(startSeconds(t, slowest)) : '9:–:–';
   $('bib-note').textContent = volunteer ? 'We couldn’t run it without you.'
     : t ? `${minSec(projectedSeconds(t))} projected for 5.8km. Final times are set when entries close.` : 'Add your 5km time to see it.';
-  drawLanes(t);
 }
 
 async function load() {
@@ -51,14 +50,18 @@ async function load() {
     if (!res.ok) throw new Error();
     const s = await res.json();
     ({ open, slowest } = s);
-    drawLanes(form.role.value === 'Volunteer' ? null : fiveK());
-    form.hidden = !s.open;
-    $('bib').hidden = !s.open && !$('bib').classList.contains('done');
-    $('closed').hidden = s.open;
-    if (s.meeting) {
-      $('spot').textContent = s.meeting;
-      if (s.mapUrl) { const a = el('a', '', 'Open the map'); a.href = s.mapUrl; a.rel = 'noopener'; $('spot').append(' ', a); }
+    if (form) {
+      form.hidden = !s.open;
+      $('bib').hidden = !s.open && !$('bib').classList.contains('done');
+      $('closed').hidden = s.open;
+      if (!$('bib').classList.contains('done')) refresh();
     }
+    drawLanes();
+    if (s.meeting) for (const spot of document.querySelectorAll('[data-spot]')) {
+      spot.textContent = s.meeting;
+      if (s.mapUrl) { const a = el('a', '', 'Open the map'); a.href = s.mapUrl; a.rel = 'noopener'; spot.append(' ', a); }
+    }
+    if (!$('list')) return;
     const n = s.starters.length;
     const vols = s.volunteers ? `, ${s.volunteers} volunteering` : '';
     $('count').textContent = n ? `${n} starting${vols}. ${s.open ? 'These are estimates. Final times go up here when entries close.' : 'Entries are closed and these times are final.'}` : `No starters yet${vols}. Yours could be the first name on the board.`;
@@ -70,12 +73,12 @@ async function load() {
       return li;
     }));
   } catch {
-    $('count').textContent = 'The start list didn’t load. Refresh the page to try again.';
+    if ($('count')) $('count').textContent = 'The start list didn’t load. Refresh the page to try again.';
   }
 }
 
-form.addEventListener('input', refresh);
-form.addEventListener('submit', async (ev) => {
+form?.addEventListener('input', refresh);
+form?.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const role = form.role.value;
   const t = fiveK();
@@ -97,6 +100,7 @@ form.addEventListener('submit', async (ev) => {
     form.reset();
     refresh();
     $('bib').classList.add('done');
+    $('bib-link').hidden = false;
     $('bib-top').textContent = `You’re in, ${out.first}`;
     $('bib-time').textContent = out.start ?? 'Thanks';
     $('bib-note').textContent = out.start ? 'That’s your estimated start. It can move until entries close, so check the start list before race day and be there before 9:00am.' : 'We’ll see you on Sunday 3 January.';
@@ -109,5 +113,6 @@ form.addEventListener('submit', async (ev) => {
   }
 });
 
-refresh();
+if (form) refresh();
+drawLanes();
 load();

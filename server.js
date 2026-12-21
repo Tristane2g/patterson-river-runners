@@ -12,7 +12,6 @@ const PLANS = ['', 'Coffee/Food', 'Heading off'];
 const SESSION_MS = 12 * 3600 * 1000;
 
 const STATIC = {
-  '/': ['index.html', 'text/html; charset=utf-8'],
   '/organiser': ['organiser.html', 'text/html; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/site.js': ['site.js', 'text/javascript; charset=utf-8'],
@@ -24,6 +23,19 @@ const STATIC = {
   '/icon.png': ['icon.png', 'image/png'],
   '/river-logo.jpg': ['river-logo.jpg', 'image/jpeg'],
 };
+
+const LAYOUT = readFileSync(path.join(ROOT, 'pages/layout.html'), 'utf8');
+const PAGES = Object.fromEntries([
+  ['/', 'home', 'Patterson River Runners', 'Patterson River Runners meet at Patterson River every Tuesday at 6am, and host the Pelican Trot handicap run.'],
+  ['/tuesday-run', 'tuesday-run', 'Tuesday run | Patterson River Runners', 'Our weekly run at Patterson River, every Tuesday at 6am.'],
+  ['/pelican-trot', 'pelican-trot', 'Pelican Trot 2027 | Patterson River Runners', 'The Pelican Trot is a 5.8km handicap run on Sunday 3 January 2027 at 9am. See how the start times work.'],
+  ['/enter', 'enter', 'Enter the Pelican Trot | Patterson River Runners', 'Enter the Pelican Trot and get your estimated start time from your 5km time.'],
+  ['/start-list', 'start-list', 'Pelican Trot start list | Patterson River Runners', 'Who is running the Pelican Trot on Sunday 3 January 2027, and when they start.'],
+].map(([url, file, title, description]) => [url, LAYOUT
+  .replaceAll('{{title}}', title)
+  .replace('{{description}}', description)
+  .replace(`<a href="${url}">`, `<a href="${url}" aria-current="page">`)
+  .replace('{{body}}', () => readFileSync(path.join(ROOT, `pages/${file}.html`), 'utf8'))]));
 
 class Bad extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
@@ -224,6 +236,9 @@ export function createApp({ dbPath, password }) {
         const headers = { 'Cache-Control': 'no-store', ...(_cookie && { 'Set-Cookie': _cookie }) };
         if (_csv) return send(200, 'text/csv; charset=utf-8', _csv, { ...headers, 'Content-Disposition': 'attachment; filename="pelican-trot-entries.csv"' });
         return send(200, 'application/json', JSON.stringify(out), headers);
+      }
+      if (['GET', 'HEAD'].includes(req.method) && Object.hasOwn(PAGES, url.pathname)) {
+        return send(200, 'text/html; charset=utf-8', PAGES[url.pathname], { 'Cache-Control': 'no-cache' });
       }
       const file = Object.hasOwn(STATIC, url.pathname) && ['GET', 'HEAD'].includes(req.method) && STATIC[url.pathname];
       if (!file) return send(404, 'text/plain; charset=utf-8', 'Page not found');

@@ -57,5 +57,11 @@ test('entries, privacy and organiser access', async (t) => {
   assert.equal(JSON.parse((await call('GET', '/api/state')).text).starters.length, 0);
   assert.equal((await call('POST', '/api/organiser/settings', { open: false, meeting: 'X' })).status, 200);
   assert.equal((await call('POST', '/api/enter', { ...a, first: 'Late' })).status, 403);
+  for (const p of ['/', '/tuesday-run', '/pelican-trot', '/enter', '/start-list']) {
+    const page = await call('GET', p);
+    assert.equal(page.status, 200, p);
+    assert.ok(!page.text.includes('{{'), p);
+    for (const [, href] of page.text.matchAll(/(?:href|src)="(\/[^"]*)"/g)) assert.equal((await call('GET', href)).status, 200, `${p} links to ${href}`);
+  }
   assert.equal((await call('GET', '/../server.js')).status, 404);
 });
