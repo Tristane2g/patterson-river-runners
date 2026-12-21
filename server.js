@@ -26,7 +26,7 @@ const STATIC = {
 
 const LAYOUT = readFileSync(path.join(ROOT, 'pages/layout.html'), 'utf8');
 const PAGES = Object.fromEntries([
-  ['/', 'home', 'Patterson River Runners', 'Patterson River Runners meet at Patterson River every Tuesday at 6am, and host the Pelican Trot handicap run.'],
+  ['/', 'home', 'Patterson River Runners', 'Patterson River Runners run a free lap around Patterson River every Tuesday at 6am. Meet at the boat ramp by the Parks Victoria building.'],
   ['/tuesday-run', 'tuesday-run', 'Tuesday run | Patterson River Runners', 'A free lap around the river every Tuesday at 6am. Meet at the boat ramp by the Parks Victoria building.'],
   ['/pelican-trot', 'pelican-trot', 'Pelican Trot 2027 | Patterson River Runners', 'The Pelican Trot is a free 5.8km handicap run on Sunday 3 January 2027 at 9am. See how the start times work.'],
   ['/enter', 'enter', 'Enter the Pelican Trot | Patterson River Runners', 'Enter the Pelican Trot and get your estimated start time from your 5km time.'],

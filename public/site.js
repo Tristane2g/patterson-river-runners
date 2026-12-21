@@ -2,13 +2,14 @@ import { RACE, startSeconds, finishSeconds, projectedSeconds, clock, minSec } fr
 
 const $ = (id) => document.getElementById(id);
 const form = $('form');
+const calc = $('calc');
 let open = true;
 let slowest = RACE.assumedSlowest;
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
 
-function fiveK() {
-  const m = form.min.value.trim();
-  const s = form.sec.value.trim() || '0';
+function fiveK(from = form) {
+  const m = from.min.value.trim();
+  const s = from.sec.value.trim() || '0';
   if (!/^\d{1,2}$/.test(m) || !/^\d{1,2}$/.test(s) || Number(s) > 59) return null;
   const t = Number(m) * 60 + Number(s);
   return t >= RACE.min5k && t <= RACE.max5k ? t : null;
@@ -18,15 +19,23 @@ const pct = (sec) => `${((sec - RACE.startSeconds) / projectedSeconds(slowest)) 
 function drawLanes() {
   if (!$('lanes')) return;
   const lanes = [...new Set([slowest, 2400, 1800, 1500, 1200])].filter((t) => t <= slowest).map((t) => ({ t }));
-  $('lanes').replaceChildren(...lanes.map(({ t }) => {
-    const row = el('div', 'lane');
+  const mine = calc && fiveK(calc);
+  if (mine) lanes.push({ t: mine, you: true });
+  lanes.sort((a, b) => b.t - a.t);
+  if (calc) {
+    $('calc-out').textContent = mine
+      ? `${open ? 'Estimated' : 'Final'} start ${clock(startSeconds(mine, slowest))}, with ${minSec(projectedSeconds(mine))} projected for 5.8km.`
+      : 'Your estimated start shows up here.';
+  }
+  $('lanes').replaceChildren(...lanes.map(({ t, you }) => {
+    const row = el('div', you ? 'lane you' : 'lane');
     const track = el('div', 'track');
     const bar = el('div', 'bar');
     bar.style.left = pct(startSeconds(t, slowest));
     const label = el('span', 'at', clock(startSeconds(t, slowest)));
     bar.append(label);
     track.append(bar);
-    row.append(el('span', 'who', `${minSec(t)} 5km`), track);
+    row.append(el('span', 'who', you ? `You, ${minSec(t)}` : `${minSec(t)} 5km`), track);
     return row;
   }), el('p', 'finish', `Everyone due ${clock(finishSeconds(slowest))}`));
   $('lanes').setAttribute('aria-label', `${open ? 'Estimated' : 'Final'} start by 5km time. ${lanes.map(({ t }) => `${minSec(t)} starts at ${clock(startSeconds(t, slowest))}`).join(', ')}. Everyone is due to finish at ${clock(finishSeconds(slowest))}.`);
@@ -82,6 +91,8 @@ async function load() {
   }
 }
 
+calc?.addEventListener('input', drawLanes);
+calc?.addEventListener('submit', (ev) => ev.preventDefault());
 form?.addEventListener('input', refresh);
 form?.addEventListener('submit', async (ev) => {
   ev.preventDefault();
@@ -121,3 +132,6 @@ form?.addEventListener('submit', async (ev) => {
 if (form) refresh();
 drawLanes();
 load();
+// Another entry can move everyone's time, so keep open pages current.
+setInterval(() => { if (!document.hidden) load(); }, 30_000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
