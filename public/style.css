@@ -43,10 +43,9 @@ section { padding-block: clamp(3.5rem, 8vw, 6rem); }
 .next h2 span { display: block; } .count { display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 0 clamp(1rem, 3vw, 2.25rem); margin: 1.75rem 0; font-weight: 600; max-width: none; }
 .count b { display: block; font-size: clamp(2.8rem, 6vw, 4.6rem); font-weight: 900; line-height: 1; font-stretch: 108%; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .going { font-weight: 700; font-size: 1.2rem; margin-bottom: .75rem; }
-.names-in { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; margin: 0; padding: 0; } .names-in li { background: var(--navy); color: #fff; font-weight: 600; padding: .4rem .85rem; border-radius: 99px; overflow-wrap: anywhere; } .names-in em { font-style: normal; color: var(--bill); margin-left: .5rem; }
-.card { background: #fff; border-radius: 14px; padding: clamp(1.25rem, 3vw, 2rem); } .card form { margin: 0; }
+.next-do { display: grid; gap: .75rem; justify-items: stretch; text-align: center; max-width: 24rem; width: 100%; justify-self: end; } .next-do .btn { display: block; width: 100%; background: var(--navy); } .next-do .btn:hover { background: var(--ink); } .next-do button.btn { background: var(--red); } .next-do button.btn:hover { background: #ad0032; }
 .check { display: flex; align-items: center; gap: .6rem; } .check input { width: 1.25rem; height: 1.25rem; accent-color: var(--red); margin: 0; }
-.mine-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; font-weight: 600; max-width: none; margin: 0; padding-block: .75rem; border-top: 1px solid currentColor; } .card .mine { margin-top: 1.25rem; }
+.mine-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; font-weight: 600; max-width: none; margin: 0; padding-block: .75rem; border-top: 1px solid currentColor; }
 .steps { padding: 0; margin: 1.75rem 0 0; list-style: none; } .steps li { padding-block: 1rem; border-top: 1px solid var(--line); font-size: 1.1rem; } .steps b { display: block; font-size: 1.25rem; }
 .strip { padding: 0; display: grid; grid-template-columns: 1fr 1fr; } .strip img { display: block; width: 100%; height: clamp(16rem, 38vw, 34rem); object-fit: cover; object-position: 50% 30%; }
 .invite { background: var(--red); color: #fff; } .invite .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1.5rem 3rem; } .invite h2 { font-size: clamp(2rem, 5vw, 3.6rem); } .invite .btn { background: #fff; color: var(--ink); } .invite .btn:hover { background: var(--sky); } .invite :focus-visible { outline-color: #fff; }
@@ -96,12 +95,12 @@ nav a[aria-current] { font-weight: 700; text-decoration: underline; text-decorat
 .bar-actions { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: center; max-width: none; margin-top: 1.5rem; }
 .scroll { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: .6rem 1rem .6rem 0; border-bottom: 1px solid var(--line); white-space: nowrap; } td:first-child { font-weight: 800; } .out td { color: var(--muted); text-decoration: line-through; }
-#edit { background: #fff; padding: 1.5rem; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 1.5rem; max-width: 44rem; } #settings, #tue-h { margin-top: 3.5rem; } .tue { padding-left: 1.2rem; }
+#edit { background: #fff; padding: 1.5rem; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 1.5rem; max-width: 44rem; } #settings { margin-top: 3.5rem; }
 .org h2 { font-size: 1.4rem; }
 
 @media (max-width: 760px) {
   .split, .enter-grid, .next-grid { grid-template-columns: 1fr; }
-  .hero .lead { max-width: none; }
+  .hero .lead { max-width: none; } .next-do { justify-self: start; }
   .hero img { width: 100%; height: 25rem; object-position: 50% 30%; mask-image: linear-gradient(#000 78%, transparent); } .hero-text { min-height: 0; padding-block: 23.5rem 2.75rem; }
   .enter-grid { gap: 2rem; } .photos { grid-template-columns: 1fr; }
   nav { gap: 1.1rem; font-size: 1rem; }

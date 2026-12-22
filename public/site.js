@@ -85,7 +85,7 @@ if ($('play')) {
   }
 }
 
-// Sign-ups made on this device, so people can check or withdraw their own.
+// Trot entries made on this device, so people can check or withdraw their own.
 const saved = () => { try { return JSON.parse(localStorage.getItem('mine')) ?? []; } catch { return []; } };
 const save = (tokens) => { try { localStorage.setItem('mine', JSON.stringify(tokens.slice(-20))); } catch { /* private browsing */ } };
 const post = async (url, body) => {
@@ -116,13 +116,11 @@ function mineRow(text, token, action) {
   return row;
 }
 async function loadMine() {
-  const box = $('rsvp-mine') ?? $('trot-mine');
+  const box = $('trot-mine');
   if (!box || box.querySelector('[data-sure]:not(:disabled)')) return;
   const tokens = saved();
-  const mine = tokens.length ? await post('/api/mine', { tokens }) : { trot: [], tuesday: [] };
-  const rows = box.id === 'rsvp-mine'
-    ? mine.tuesday.map((e) => mineRow(`${e.name} is in. See you there.`, e.token, 'Can’t make it'))
-    : mine.trot.map((e) => mineRow(`${e.name} ${e.start ? `${open ? 'estimated' : 'final'} start ${e.start}` : 'is volunteering'}`, e.token, open && 'Withdraw'));
+  const mine = tokens.length ? await post('/api/mine', { tokens }) : { trot: [] };
+  const rows = mine.trot.map((e) => mineRow(`${e.name} ${e.start ? `${open ? 'estimated' : 'final'} start ${e.start}` : 'is volunteering'}`, e.token, open && 'Withdraw'));
   box.replaceChildren(...rows);
   box.hidden = !rows.length;
 }
@@ -137,14 +135,10 @@ function tick() {
   const bits = [[Math.floor(left / 86400), 'days'], [Math.floor(left / 3600) % 24, 'hrs'], [Math.floor(left / 60) % 60, 'min'], [left % 60, 'sec']];
   box.replaceChildren(...bits.map(([n, unit]) => { const s = el('span'); s.append(el('b', '', String(n)), ` ${n === 1 ? unit.replace(/s$/, '') : unit} `); return s; }));
 }
-function drawTuesday({ date, startsAt, going }) {
+function drawTuesday({ date, startsAt }) {
   nextStart = startsAt;
   $('run-day').textContent = `${new Date(`${date}T00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}, 6:00am`;
   tick();
-  const n = going.length;
-  $('going-n').textContent = n ? `${n} ${n === 1 ? 'runner is' : 'runners are'} in so far` : 'No names yet. Be the first one in.';
-  $('going').hidden = !n;
-  $('going').replaceChildren(...going.map((g) => { const li = el('li', '', g.name); if (g.newbie) li.append(el('em', '', 'first time')); return li; }));
 }
 
 const TUESDAY_TEXT = 'Come for a run with us. Patterson River Runners do a lap around the river every Tuesday at 6am, from the boat ramp. It’s free.';
@@ -256,23 +250,6 @@ form?.addEventListener('submit', async (ev) => {
   }
 });
 
-const rsvp = $('rsvp');
-rsvp?.addEventListener('submit', async (ev) => {
-  ev.preventDefault();
-  $('rsvp-error').textContent = '';
-  const btn = rsvp.querySelector('button');
-  btn.disabled = true;
-  try {
-    const out = await post('/api/tuesday', { first: rsvp.first.value, last: rsvp.last.value, newbie: rsvp.newbie.checked, website: rsvp.website.value });
-    save([...saved(), out.token]);
-    rsvp.reset();
-    await load();
-  } catch (err) {
-    $('rsvp-error').textContent = problem(err);
-  } finally {
-    btn.disabled = false;
-  }
-});
 if ($('countdown')) setInterval(tick, 1000);
 
 if (form) refresh();

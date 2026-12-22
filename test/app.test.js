@@ -78,7 +78,7 @@ test('the next Tuesday run is 6am in Melbourne, in daylight saving and out of it
   assert.equal(at('2027-10-02T00:00Z'), '2027-10-05 2027-10-04T19:00:00.000Z'); // and back on 3 October
 });
 
-test('Tuesday names, own entries and withdrawing', async (t) => {
+test('own entries and withdrawing', async (t) => {
   const app = createApp({ dbPath: ':memory:', password: 'pw' }).listen(0);
   t.after(() => { app.closeAllConnections(); app.close(); });
   await once(app, 'listening');
@@ -91,33 +91,20 @@ test('Tuesday names, own entries and withdrawing', async (t) => {
   };
   const state = async () => (await call('GET', '/api/state')).json;
 
-  const sam = (await call('POST', '/api/tuesday', { first: 'Sam', last: 'Privatename', newbie: true })).json;
-  assert.equal((await call('POST', '/api/tuesday', { first: 'sam', last: 'privatename' })).status, 409);
-  assert.equal((await call('POST', '/api/tuesday', { first: 'Sam', last: '' })).status, 400);
-  assert.equal((await call('POST', '/api/tuesday', { first: 'Bot', last: 'Bot', website: 'x' })).status, 400);
-  assert.deepEqual((await state()).tuesday.going, [{ name: 'Sam P.', newbie: true }]);
-
   const fast = (await call('POST', '/api/enter', { first: 'Fast', last: 'One', role: 'Runner', fiveK: 1200 })).json;
   const slow = (await call('POST', '/api/enter', { first: 'Slow', last: 'One', role: 'Walker', fiveK: 3600 })).json;
-  const mine = (await call('POST', '/api/mine', { tokens: [fast.token, sam.token, 'nope', 7, null] })).json;
+  const mine = (await call('POST', '/api/mine', { tokens: [fast.token, 'nope', 7, null] })).json;
   assert.deepEqual(mine.trot.map((e) => [e.name, e.start]), [['Fast O.', '9:46:24']]);
-  assert.deepEqual(mine.tuesday.map((e) => e.name), ['Sam P.']);
   assert.equal((await call('POST', '/api/withdraw', { token: 'f'.repeat(32) })).status, 404);
   assert.equal((await call('POST', '/api/withdraw', { token: null })).status, 404);
   assert.equal((await call('POST', '/api/withdraw', { token: slow.token })).status, 200);
   assert.deepEqual((await state()).starters.map((s) => s.start), ['9:34:48']);
-  assert.equal((await call('POST', '/api/withdraw', { token: sam.token })).status, 200);
-  assert.equal((await state()).tuesday.going.length, 0);
-  assert.equal((await call('POST', '/api/tuesday', { first: 'Sam', last: 'Privatename' })).status, 200);
-
-  assert.equal((await call('POST', '/api/organiser/tuesday/2/remove', {})).status, 401);
   cookie = (await call('POST', '/api/login', { password: 'pw' })).headers.get('set-cookie').split(';')[0];
   const org = await call('GET', '/api/organiser');
   assert.ok(!org.text.includes(fast.token));
-  assert.equal((await call('POST', '/api/organiser/tuesday/2/remove', {})).status, 200);
-  assert.equal((await state()).tuesday.going.length, 0);
   await call('POST', '/api/organiser/settings', { open: false, notice: 'No run this week', meeting: 'The ramp, by the river' });
   assert.equal((await state()).notice, 'No run this week');
+  assert.equal((await call('POST', '/api/tuesday', { first: 'A', last: 'B' })).status, 404); // Tuesdays take no names
   assert.equal((await call('POST', '/api/withdraw', { token: fast.token })).status, 403);
 
   const cal = (await call('GET', '/tuesday.ics')).text;

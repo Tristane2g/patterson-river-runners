@@ -62,17 +62,13 @@ const tidy = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').
 const digest = (s) => createHash('sha256').update(String(s)).digest();
 const same = (a, b) => timingSafeEqual(digest(a), digest(b));
 
-function parseName(b) {
+const shortName = (e) => `${e.first} ${[...e.last][0].toUpperCase()}.`;
+
+export function parseEntry(b) {
   const first = tidy(b.first, 40);
   const last = tidy(b.last, 40);
   if (!first) throw new Bad('Enter a first name.');
   if (!last) throw new Bad('Enter a surname.');
-  return { first, last };
-}
-const shortName = (e) => `${e.first} ${[...e.last][0].toUpperCase()}.`;
-
-export function parseEntry(b) {
-  const { first, last } = parseName(b);
   const email = tidy(b.email, 120);
   const role = b.role;
   const plans = b.plans ?? '';
@@ -104,11 +100,7 @@ export function createApp({ dbPath, password }) {
       created TEXT NOT NULL, first TEXT NOT NULL, last TEXT NOT NULL,
       email TEXT NOT NULL, role TEXT NOT NULL, plans TEXT NOT NULL,
       fiveK INTEGER, withdrawn INTEGER NOT NULL DEFAULT 0);
-    CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS tuesday (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      created TEXT NOT NULL, run TEXT NOT NULL, first TEXT NOT NULL, last TEXT NOT NULL,
-      newbie INTEGER NOT NULL, token TEXT NOT NULL, withdrawn INTEGER NOT NULL DEFAULT 0);`);
+    CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`);
   // Databases made before entrants could withdraw themselves have no token column.
   if (!db.prepare('PRAGMA table_info(entries)').all().some((c) => c.name === 'token')) db.exec('ALTER TABLE entries ADD COLUMN token TEXT');
 
@@ -150,7 +142,6 @@ export function createApp({ dbPath, password }) {
       .run(new Date().toISOString(), e.first, e.last, e.email, e.role, e.plans, e.fiveK, token);
     return token;
   };
-  const going = () => db.prepare('SELECT id, first, last, newbie FROM tuesday WHERE run = ? AND withdrawn = 0 ORDER BY id').all(nextRun().date);
 
   const sessions = new Map();
   const signedIn = (req) => {
@@ -190,7 +181,7 @@ export function createApp({ dbPath, password }) {
     const active = allEntries().filter((e) => !e.withdrawn);
     return {
       open: s.open === '1', slowest: slowest(), meeting: s.meeting, mapUrl: s.mapUrl, facebookUrl: s.facebookUrl, chatUrl: s.chatUrl,
-      notice: s.notice, tuesday: { ...nextRun(), going: going().map((e) => ({ name: shortName(e), newbie: !!e.newbie })) },
+      notice: s.notice, tuesday: nextRun(),
       volunteers: active.filter((e) => e.role === 'Volunteer').length,
       starters: active.filter((e) => e.fiveK != null)
         .map((e) => ({ name: shortName(e), role: e.role, start: e.start })),
@@ -211,20 +202,7 @@ export function createApp({ dbPath, password }) {
       return { first: e.first, role: e.role, start: withStart(e, slowest()).start, token };
     }
 
-    if (route === 'POST /api/tuesday') {
-      limit(req, 'tuesday', 20, 10 * 60_000);
-      const body = await readJson(req);
-      if (body.website) throw new Bad('Could not add that name.');
-      const e = parseName(body);
-      if (going().some((g) => `${g.first} ${g.last}`.toLowerCase() === `${e.first} ${e.last}`.toLowerCase())) throw new Bad('That name is already in for Tuesday.', 409);
-      const token = randomBytes(16).toString('hex');
-      const run = nextRun().date;
-      db.prepare('INSERT INTO tuesday (created, run, first, last, newbie, token) VALUES (?,?,?,?,?,?)')
-        .run(new Date().toISOString(), run, e.first, e.last, body.newbie ? 1 : 0, token);
-      return { first: e.first, run, token };
-    }
-
-    // The token from signing up stays on that person's device and only opens their own entry.
+    // The token from entering stays on that person's device and only opens their own entry.
     if (route === 'POST /api/mine') {
       limit(req, 'mine', 300, 10 * 60_000);
       const { tokens } = await readJson(req);
@@ -234,15 +212,12 @@ export function createApp({ dbPath, password }) {
       return {
         trot: find('SELECT first, last, role, fiveK FROM entries WHERE token = ? AND withdrawn = 0')
           .map((e) => ({ token: e.token, name: shortName(e), role: e.role, start: withStart(e, slow).start })),
-        tuesday: find('SELECT first, last FROM tuesday WHERE token = ? AND run = ? AND withdrawn = 0', nextRun().date)
-          .map((e) => ({ token: e.token, name: shortName(e) })),
       };
     }
     if (route === 'POST /api/withdraw') {
       limit(req, 'withdraw', 30, 10 * 60_000);
       const { token } = await readJson(req);
       if (typeof token !== 'string' || !/^[a-f0-9]{32}$/.test(token)) throw new Bad('Entry not found.', 404);
-      if (db.prepare('UPDATE tuesday SET withdrawn = 1 WHERE token = ? AND withdrawn = 0').run(token).changes) return { ok: true };
       if (!db.prepare('SELECT 1 FROM entries WHERE token = ? AND withdrawn = 0').get(token)) throw new Bad('Entry not found.', 404);
       // Withdrawing can move everyone's time, so after entries close it goes through an organiser.
       if (settings().open !== '1') throw new Bad('Start times are final. Tell an organiser if you can’t make it.', 403);
@@ -265,7 +240,7 @@ export function createApp({ dbPath, password }) {
     const token = signedIn(req);
     if (!token) throw new Bad('Sign in first.', 401);
 
-    if (route === 'GET /api/organiser') return { settings: settings(), entries: allEntries(), tuesday: { ...nextRun(), going: going() } };
+    if (route === 'GET /api/organiser') return { settings: settings(), entries: allEntries() };
     if (route === 'POST /api/organiser/logout') { sessions.delete(token); return { ok: true, _cookie: 'sid=; Path=/; Max-Age=0' }; }
     if (route === 'POST /api/organiser/entries') { insert(parseEntry(await readJson(req))); return { ok: true }; }
     if (route === 'POST /api/organiser/settings') {
@@ -282,11 +257,6 @@ export function createApp({ dbPath, password }) {
       setSetting('open', b.open ? '1' : '0');
       setSetting('meeting', tidy(b.meeting, 200));
       setSetting('mapUrl', mapUrl);
-      return { ok: true };
-    }
-    const out = /^POST \/api\/organiser\/tuesday\/(\d+)\/remove$/.exec(route);
-    if (out) {
-      if (!db.prepare('UPDATE tuesday SET withdrawn = 1 WHERE id = ?').run(Number(out[1])).changes) throw new Bad('Name not found.', 404);
       return { ok: true };
     }
     const m = /^PUT \/api\/organiser\/entries\/(\d+)$/.exec(route);

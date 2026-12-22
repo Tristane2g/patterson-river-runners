@@ -4,7 +4,7 @@
     <h1>Run the river <b>with us</b></h1>
     <p class="when">Every Tuesday, 6:00am</p>
     <p class="lead">A lap around Patterson River as the day starts. It’s free, and there’s always room for one more.</p>
-    <p class="actions"><a class="btn" href="#next">I’m in for Tuesday</a><a href="/tuesday-run">How it works</a></p>
+    <p class="actions"><a class="btn" href="/tuesday-run">Join us on Tuesday</a></p>
   </div>
 </div>
 <section class="next" id="next" aria-labelledby="next-h">
@@ -12,23 +12,12 @@
     <div>
       <h2 id="next-h">Next run: <span id="run-day">Tuesday, 6:00am</span></h2>
       <p class="count" id="countdown" role="timer" hidden></p>
-      <p class="going" id="going-n">Tell us you’re coming and we’ll look out for you.</p>
-      <ul class="names-in" id="going" hidden></ul>
-      <p class="actions"><a href="/tuesday.ics">Add it to your calendar</a><button class="link" data-share>Invite a mate</button></p>
+      <p class="going">No sign-up. Just turn up.</p>
     </div>
-    <div class="card">
-      <form id="rsvp" novalidate>
-        <div class="pair">
-          <label>First name<input name="first" autocomplete="given-name" maxlength="40" required></label>
-          <label>Surname<input name="last" autocomplete="family-name" maxlength="40" required></label>
-        </div>
-        <label class="check"><input type="checkbox" name="newbie"> It’s my first time</label>
-        <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
-        <p class="error" id="rsvp-error" role="alert"></p>
-        <button class="btn" type="submit">I’m in for Tuesday</button>
-        <p class="hint">Your first name and surname initial show here until the run. You can also just turn up.</p>
-      </form>
-      <div id="rsvp-mine" class="mine" aria-live="polite" hidden></div>
+    <div class="next-do">
+      <button class="btn" data-share>Invite a mate</button>
+      <a class="btn" href="/tuesday.ics">Add it to your calendar</a>
+      <span data-link="chatUrl" hidden><a class="btn">Join the group chat</a></span>
     </div>
   </div>
 </section>
