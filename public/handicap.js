@@ -13,6 +13,10 @@ export const RACE = {
   max5k: 90 * 60,
 };
 
+// Entries close half an hour before the first start. Melbourne is 11 hours ahead of UTC on race day.
+export const CLOSES_AT = Date.parse('2027-01-03T08:30:00+11:00');
+export const TROT_OVER = Date.parse('2027-01-04T00:00:00+11:00');
+
 export function projectedSeconds(fiveK) {
   return Math.round(fiveK * RACE.ratio);
 }

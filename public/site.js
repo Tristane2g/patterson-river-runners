@@ -141,7 +141,7 @@ function drawTuesday({ date, startsAt }) {
   tick();
 }
 
-const TUESDAY_TEXT = 'Come for a run with us. Patterson River Runners do a lap around the river every Tuesday at 6am, from the boat ramp. It’s free.';
+const TUESDAY_TEXT = 'Come for a run with us. Patterson River Runners do a 5.8km lap around the river every Tuesday at 6am, from the boat ramp. Run it or walk it. It’s free.';
 const TROT_TEXT = 'Come and do the Pelican Trot with me. It’s a free 5.8km handicap run at Patterson River on Sunday 3 January, 9am.';
 for (const btn of document.querySelectorAll('[data-share]')) {
   const label = btn.textContent;
@@ -170,7 +170,25 @@ function refresh() {
   $('bib-top').textContent = volunteer ? 'Volunteering' : 'Your estimated start';
   $('bib-time').textContent = volunteer ? 'Thanks' : t ? clock(startSeconds(t, slowest)) : '9:–:–';
   $('bib-note').textContent = volunteer ? 'We couldn’t run it without you.'
-    : t ? `${minSec(projectedSeconds(t))} projected for 5.8km. Final times are set when entries close.` : 'Add your 5km time to see it.';
+    : t ? `${minSec(projectedSeconds(t))} projected for 5.8km. Final times are set at 8:30am on the day.` : 'Add your 5km time to see it.';
+}
+
+function drawTrotBar(s) {
+  if (!$('trot-bar')) return;
+  $('trot-bar').hidden = s.over && !s.results;
+  if (s.results) $('trot-line').textContent = 'the results are in.';
+  $('trot-go').textContent = s.results ? 'See the results' : s.open ? 'Enter' : 'Start list';
+  $('trot-go').href = s.results ? '/results' : s.open ? '/enter' : '/start-list';
+}
+function drawResults({ results }) {
+  if (!$('results')) return;
+  $('results').hidden = !results?.length;
+  $('results-note').hidden = !!results?.length;
+  $('results-rows').replaceChildren(...(results ?? []).map((r) => {
+    const tr = el('tr');
+    tr.append(...[r.place, r.name + (r.role === 'Walker' ? ' (walking)' : ''), r.finish, r.time].map((v) => el('td', '', String(v))));
+    return tr;
+  }));
 }
 
 async function load(strict) {
@@ -192,17 +210,21 @@ async function load(strict) {
     await loadMine();
     if (s.meeting) for (const spot of document.querySelectorAll('[data-spot]')) {
       spot.textContent = s.meeting;
-      if (s.mapUrl) { const a = el('a', '', 'Open the map'); a.href = s.mapUrl; a.rel = 'noopener'; spot.append(' ', a); }
+      if (s.mapUrl) { const a = el('a', 'pin', 'Open the map'); a.href = s.mapUrl; a.rel = 'noopener'; spot.append(' ', a); }
     }
     for (const box of document.querySelectorAll('[data-link]')) {
       const url = s[box.dataset.link];
-      if (url) box.querySelector('a').href = url;
+      const a = box.querySelector('a');
+      if (url) a.href = box.dataset.link === 'contactEmail' ? `mailto:${url}` : url;
+      if (url && 'email' in a.dataset) a.textContent = url;
       box.hidden = !url;
     }
+    drawTrotBar(s);
+    drawResults(s);
     if (!$('list')) return;
     const n = s.starters.length;
     const vols = s.volunteers ? `, ${s.volunteers} volunteering` : '';
-    $('count').textContent = n ? `${n} starting${vols}. ${s.open ? 'These are estimates. Final times go up here when entries close.' : 'Entries are closed and these times are final.'}` : `No starters yet${vols}. Yours could be the first name on the board.`;
+    $('count').textContent = n ? `${n} starting${vols}. ${s.open ? 'These are estimates. Final times go up here at 8:30am on the day.' : 'Entries are closed and these times are final.'}` : `No starters yet${vols}. Yours could be the first name on the board.`;
     const groups = new Map();
     for (const p of s.starters) groups.set(p.start, [...(groups.get(p.start) ?? []), p]);
     $('list').replaceChildren(...[...groups].map(([time, people]) => {
@@ -240,7 +262,7 @@ form?.addEventListener('submit', async (ev) => {
     $('bib-link').hidden = false;
     $('bib-top').textContent = `You’re in, ${out.first}`;
     $('bib-time').textContent = out.start ?? 'Thanks';
-    $('bib-note').textContent = out.start ? 'That’s your estimated start. It can move until entries close, so check the start list before race day and be there before 9:00am.' : 'We’ll see you on Sunday 3 January.';
+    $('bib-note').textContent = out.start ? 'That’s your estimated start. It can move until entries close at 8:30am on the day, so check the start list then.' : 'We’ll see you on Sunday 3 January.';
     $('bib').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     load();
   } catch (err) {

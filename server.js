@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nextRun, trotIcs, tuesdayIcs } from './calendar.js';
-import { RACE, slowest5k, projectedSeconds, startSeconds, clock, minSec } from './public/handicap.js';
+import { RACE, slowest5k, projectedSeconds, startSeconds, clock, minSec, CLOSES_AT, TROT_OVER } from './public/handicap.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const ROLES = ['Runner', 'Walker', 'Volunteer'];
@@ -20,11 +20,12 @@ const STATIC = {
   '/organiser.js': ['organiser.js', 'text/javascript; charset=utf-8'],
   '/handicap.js': ['handicap.js', 'text/javascript; charset=utf-8'],
   '/archivo.woff2': ['archivo.woff2', 'font/woff2'],
-  ...Object.fromEntries(['group', 'medals', 'river', 'singlets'].map((n) => [`/photo-${n}.jpg`, [`photo-${n}.jpg`, 'image/jpeg']])),
-  '/logo.png': ['logo.png', 'image/png'],
+  ...Object.fromEntries(['group', 'medals', 'river', 'singlets', 'early', 'shirts', 'path', 'coffee', 'big-pelican', 'waiting'].map((n) => [`/photo-${n}.jpg`, [`photo-${n}.jpg`, 'image/jpeg']])),
+  '/club-logo.png': ['club-logo.png', 'image/png'],
+  '/pin.svg': ['pin.svg', 'image/svg+xml'],
   '/icon.png': ['icon.png', 'image/png'],
-  '/river-logo.jpg': ['river-logo.jpg', 'image/jpeg'],
-  '/share.jpg': ['share.jpg', 'image/jpeg'],
+  '/pelican-sunrise.jpg': ['pelican-sunrise.jpg', 'image/jpeg'],
+  '/share-pelican.jpg': ['share-pelican.jpg', 'image/jpeg'],
 };
 const pack = (type, body) => ({
   type, body,
@@ -41,6 +42,7 @@ const PAGES = Object.fromEntries([
   ['/tuesday-run', 'tuesday-run', 'Tuesday run | Patterson River Runners', 'A free lap around the river every Tuesday at 6am. Meet at the boat ramp by the Parks Victoria building.'],
   ['/pelican-trot', 'pelican-trot', 'Pelican Trot 2027 | Patterson River Runners', 'The Pelican Trot is a free 5.8km handicap run on Sunday 3 January 2027 at 9am. See how the start times work.'],
   ['/enter', 'enter', 'Enter the Pelican Trot | Patterson River Runners', 'Enter the Pelican Trot and get your estimated start time from your 5km time.'],
+  ['/results', 'results', 'Pelican Trot results | Patterson River Runners', 'Results from the Pelican Trot on Sunday 3 January 2027.'],
   ['/start-list', 'start-list', 'Pelican Trot start list | Patterson River Runners', 'Who is running the Pelican Trot on Sunday 3 January 2027, and when they start.'],
 ].map(([url, file, title, description]) => [url, LAYOUT
   .replaceAll('{{title}}', title)
@@ -85,6 +87,16 @@ export function parseEntry(b) {
   return { first, last, email, role, plans, fiveK };
 }
 
+// A finish is either the time of day (9:57:12) or a stopwatch started at 9:00 (57:12 or 1:02:12).
+export function parseFinish(v) {
+  const s = tidy(v, 12);
+  if (!s) return null;
+  const m = /^(?:(\d{1,2}):)?(\d{1,2}):([0-5]\d)$/.exec(s);
+  if (!m || (m[1] && Number(m[2]) > 59)) throw new Bad(`“${s}” isn’t a finish time. Use the time of day, like 9:57:12, or a stopwatch from 9:00, like 57:12.`);
+  const h = Number(m[1] ?? 0);
+  return h * 3600 + Number(m[2]) * 60 + Number(m[3]) + (h >= 9 ? 0 : RACE.startSeconds);
+}
+
 // Text starting with = + - @ would run as a formula when opened in a spreadsheet.
 const csvCell = (v) => {
   let s = String(v ?? '');
@@ -92,7 +104,7 @@ const csvCell = (v) => {
   return `"${s.replaceAll('"', '""')}"`;
 };
 
-export function createApp({ dbPath, password }) {
+export function createApp({ dbPath, password, now = Date.now }) {
   const db = new DatabaseSync(dbPath);
   db.exec(`PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS entries (
@@ -104,19 +116,24 @@ export function createApp({ dbPath, password }) {
   // Databases made before entrants could withdraw themselves have no token column.
   if (!db.prepare('PRAGMA table_info(entries)').all().some((c) => c.name === 'token')) db.exec('ALTER TABLE entries ADD COLUMN token TEXT');
 
-  const defaults = { open: '1', meeting: 'Patterson River boat ramp, by the Parks Victoria building', mapUrl: '', notice: '',
+  if (!db.prepare('PRAGMA table_info(entries)').all().some((c) => c.name === 'finish')) db.exec('ALTER TABLE entries ADD COLUMN finish INTEGER');
+
+  const defaults = { open: '1', meeting: 'Patterson River boat ramp, by the Parks Victoria building on Launching Way, Carrum', notice: '', contactEmail: '', results: '0',
+    mapUrl: 'https://www.google.com/maps/search/?api=1&query=Patterson+River+Boat+Ramp+Launching+Way+Carrum+VIC+3197',
     facebookUrl: 'https://www.facebook.com/share/1DXVBVBNUV/', chatUrl: 'https://m.me/ch/AbZEMJz97XbC20dW/' };
   const settings = () => {
     const out = { ...defaults };
     for (const r of db.prepare('SELECT key, value FROM settings').all()) out[r.key] = r.value;
     return out;
   };
+  // Organisers can close entries early; otherwise they close by themselves on race day.
+  const isOpen = () => settings().open === '1' && now() < CLOSES_AT;
   const setSetting = (k, v) =>
     db.prepare('INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
 
   const slowest = () => slowest5k(
     db.prepare('SELECT fiveK FROM entries WHERE withdrawn = 0 AND fiveK IS NOT NULL').all().map((r) => r.fiveK),
-    settings().open === '1',
+    isOpen(),
   );
   const withStart = (e, slow) => ({
     ...e,
@@ -176,11 +193,20 @@ export function createApp({ dbPath, password }) {
     throw new Bad('Could not read that.');
   };
 
+  const results = () => {
+    const done = allEntries().filter((e) => !e.withdrawn && e.fiveK != null && e.finish != null).sort((a, b) => a.finish - b.finish);
+    const slow = slowest();
+    return done.map((e) => ({
+      place: done.findIndex((x) => x.finish === e.finish) + 1, name: shortName(e), role: e.role,
+      finish: clock(e.finish), time: minSec(e.finish - startSeconds(e.fiveK, slow)),
+    }));
+  };
+
   const publicState = () => {
     const s = settings();
     const active = allEntries().filter((e) => !e.withdrawn);
     return {
-      open: s.open === '1', slowest: slowest(), meeting: s.meeting, mapUrl: s.mapUrl, facebookUrl: s.facebookUrl, chatUrl: s.chatUrl,
+      open: isOpen(), over: now() >= TROT_OVER, results: s.results === '1' ? results() : null, contactEmail: s.contactEmail, slowest: slowest(), meeting: s.meeting, mapUrl: s.mapUrl, facebookUrl: s.facebookUrl, chatUrl: s.chatUrl,
       notice: s.notice, tuesday: nextRun(),
       volunteers: active.filter((e) => e.role === 'Volunteer').length,
       starters: active.filter((e) => e.fiveK != null)
@@ -196,7 +222,7 @@ export function createApp({ dbPath, password }) {
       limit(req, 'enter', 20, 10 * 60_000);
       const body = await readJson(req);
       if (body.website) throw new Bad('Could not accept that entry.'); // hidden field only bots fill in
-      if (settings().open !== '1') throw new Bad('Entries are closed.', 403);
+      if (!isOpen()) throw new Bad('Entries are closed.', 403);
       const e = parseEntry(body);
       const token = insert(e);
       return { first: e.first, role: e.role, start: withStart(e, slowest()).start, token };
@@ -220,7 +246,7 @@ export function createApp({ dbPath, password }) {
       if (typeof token !== 'string' || !/^[a-f0-9]{32}$/.test(token)) throw new Bad('Entry not found.', 404);
       if (!db.prepare('SELECT 1 FROM entries WHERE token = ? AND withdrawn = 0').get(token)) throw new Bad('Entry not found.', 404);
       // Withdrawing can move everyone's time, so after entries close it goes through an organiser.
-      if (settings().open !== '1') throw new Bad('Start times are final. Tell an organiser if you can’t make it.', 403);
+      if (!isOpen()) throw new Bad('Start times are final. Tell an organiser if you can’t make it.', 403);
       db.prepare('UPDATE entries SET withdrawn = 1 WHERE token = ?').run(token);
       return { ok: true };
     }
@@ -240,7 +266,7 @@ export function createApp({ dbPath, password }) {
     const token = signedIn(req);
     if (!token) throw new Bad('Sign in first.', 401);
 
-    if (route === 'GET /api/organiser') return { settings: settings(), entries: allEntries() };
+    if (route === 'GET /api/organiser') return { settings: settings(), open: isOpen(), entries: allEntries() };
     if (route === 'POST /api/organiser/logout') { sessions.delete(token); return { ok: true, _cookie: 'sid=; Path=/; Max-Age=0' }; }
     if (route === 'POST /api/organiser/entries') { insert(parseEntry(await readJson(req))); return { ok: true }; }
     if (route === 'POST /api/organiser/settings') {
@@ -251,12 +277,33 @@ export function createApp({ dbPath, password }) {
       if (facebookUrl && !/^https:\/\/([a-z]+\.)?(facebook\.com|fb\.com|fb\.me)\//i.test(facebookUrl)) throw new Bad('The Facebook link must start with https://www.facebook.com/');
       const chatUrl = tidy(b.chatUrl, 500);
       if (chatUrl && !/^https:\/\/(m\.me|(www\.)?messenger\.com)\//i.test(chatUrl)) throw new Bad('The group chat link must start with https://m.me/');
+      const contactEmail = tidy(b.contactEmail, 120);
+      if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) throw new Bad('That contact email looks incomplete.');
+      setSetting('contactEmail', contactEmail);
       setSetting('facebookUrl', facebookUrl);
       setSetting('chatUrl', chatUrl);
       setSetting('notice', tidy(b.notice, 200));
       setSetting('open', b.open ? '1' : '0');
       setSetting('meeting', tidy(b.meeting, 200));
       setSetting('mapUrl', mapUrl);
+      return { ok: true };
+    }
+    if (route === 'POST /api/organiser/results') {
+      const b = await readJson(req);
+      if (isOpen()) throw new Bad('Close entries first, so start times are final.');
+      const slow = slowest();
+      const finishes = b.finishes && typeof b.finishes === 'object' ? b.finishes : {};
+      const rows = Object.entries(finishes).map(([id, v]) => {
+        const e = db.prepare('SELECT * FROM entries WHERE id = ? AND fiveK IS NOT NULL').get(Number(id));
+        if (!e) throw new Bad('Entry not found.', 404);
+        let finish;
+        try { finish = parseFinish(v); } catch (err) { throw new Bad(`${e.first} ${e.last}: ${err.message}`); }
+        // Nobody runs 5.8km in ten minutes, so this is a typing slip.
+        if (finish != null && finish - startSeconds(e.fiveK, slow) < 600) throw new Bad(`${e.first} ${e.last} can’t have finished at ${clock(finish)}. They started at ${clock(startSeconds(e.fiveK, slow))}.`);
+        return [finish, e.id];
+      });
+      for (const r of rows) db.prepare('UPDATE entries SET finish = ? WHERE id = ?').run(...r);
+      setSetting('results', b.publish ? '1' : '0');
       return { ok: true };
     }
     const m = /^PUT \/api\/organiser\/entries\/(\d+)$/.exec(route);
@@ -271,8 +318,8 @@ export function createApp({ dbPath, password }) {
       return { ok: true };
     }
     if (route === 'GET /api/organiser/entries.csv') {
-      const head = [settings().open === '1' ? 'Estimated start' : 'Final start', 'First name', 'Surname', 'Taking part as', '5km time', 'Projected 5.8km', 'Email', 'After the run', 'Withdrawn', 'Entered'];
-      const rows = allEntries().map((e) => [e.start, e.first, e.last, e.role, e.fiveK == null ? '' : minSec(e.fiveK), e.projected, e.email, e.plans, e.withdrawn ? 'Yes' : '', e.created]);
+      const head = [isOpen() ? 'Estimated start' : 'Final start', 'First name', 'Surname', 'Taking part as', '5km time', 'Projected 5.8km', 'Email', 'After the run', 'Withdrawn', 'Entered', 'Finished'];
+      const rows = allEntries().map((e) => [e.start, e.first, e.last, e.role, e.fiveK == null ? '' : minSec(e.fiveK), e.projected, e.email, e.plans, e.withdrawn ? 'Yes' : '', e.created, e.finish == null ? '' : clock(e.finish)]);
       return { _csv: '\ufeff' + [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n') };
     }
     throw new Bad('Not found.', 404);

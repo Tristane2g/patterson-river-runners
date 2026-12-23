@@ -12,3 +12,7 @@ Node 22.13 or later, no other packages.
 - Set `ORGANISER_PASSWORD` on the host. Never commit it.
 - The slowest entrant starts at 9:00 and sets everyone's time. Times are estimates until entries are closed on `/organiser`.
 - The start-time formula is in `public/handicap.js`. Pages are in `pages/`; the race date is text there, in `public/site.js` and in the page descriptions in `server.js`.
+
+## Pelican Trot timing
+Entries close by themselves at 8:30am on Sunday 3 January 2027 (`CLOSES_AT` in `public/handicap.js`), or sooner if an organiser unticks "Entries are open". Next year, change the dates there, in `calendar.js` and in `pages/`.
+After the run, type finish times under Results on the organiser page and tick "Show results on the website". They appear at `/results`.

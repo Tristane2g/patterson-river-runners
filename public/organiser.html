@@ -7,7 +7,7 @@
 <link rel="icon" href="/icon.png"><link rel="stylesheet" href="/style.css">
 </head>
 <body class="org">
-<header class="wrap top"><a class="club" href="/"><img src="/logo.png" width="300" height="251" alt=""><span>Patterson <b>River</b> Runners</span></a><button class="link" id="logout" hidden>Sign out</button></header>
+<header class="wrap top"><a class="club" href="/"><img src="/club-logo.png" width="300" height="251" alt=""><span>Patterson <b>River</b> Runners</span></a><button class="link" id="logout" hidden>Sign out</button></header>
 <main class="wrap">
   <h1>Pelican Trot start sheet</h1>
   <form id="login" hidden>
@@ -32,15 +32,23 @@
       <p><button class="btn">Save entry</button> <button type="button" class="link" id="cancel">Cancel</button></p>
     </form>
     <div class="scroll"><table><thead><tr><th id="start-h">Start</th><th>Name</th><th>As</th><th>5km</th><th>5.8km</th><th class="np">Email</th><th class="np">After</th><th class="np"></th></tr></thead><tbody id="rows"></tbody></table></div>
+    <form id="finishes">
+      <h2>Results</h2>
+      <p class="hint">After the run, type each finish as the time of day (9:57:12) or a stopwatch started at 9:00 (57:12). Leave no-shows blank and don’t withdraw them, because that can change everyone’s start time.</p>
+      <div id="finish-rows"></div>
+      <label class="check"><input type="checkbox" name="publish"> Show results on the website</label>
+      <button class="btn">Save results</button>
+    </form>
     <form id="settings">
       <h2>Website settings</h2>
       <label>Notice at the top of every page, such as a cancelled Tuesday (leave blank for none)<input name="notice" maxlength="200"></label>
       <label>Meeting spot (Trot and Tuesday run)<input name="meeting" maxlength="200" ></label>
       <label>Map link<input name="mapUrl" type="url" maxlength="500" placeholder="https://"></label>
+      <label>Contact email shown on the website (leave blank to hide)<input name="contactEmail" type="email" maxlength="120"></label>
       <label>Facebook page link<input name="facebookUrl" type="url" maxlength="500" placeholder="https://www.facebook.com/"></label>
       <label>Group chat invite link (public on the Tuesday page; clear it to hide)<input name="chatUrl" type="url" maxlength="500" placeholder="https://m.me/"></label>
       <label class="check"><input type="checkbox" name="open"> Entries are open</label>
-      <p class="hint">Untick this after the last entry to make start times final: the slowest entrant moves to 9:00 and everyone else is timed off them. Any change after that recalculates the list, so reprint it.</p>
+      <p class="hint">Entries close by themselves at 8:30am on Sunday 3 January. Untick this to close them sooner. Closing makes start times final: the slowest entrant moves to 9:00 and everyone else is timed off them. Any change after that recalculates the list, so reprint it.</p>
       <button class="btn">Save settings</button>
     </form>
   </div>

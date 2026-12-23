@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { slowest5k, startSeconds, clock } from '../public/handicap.js';
-import { createApp } from '../server.js';
+import { createApp, parseFinish } from '../server.js';
 import { nextRun } from '../calendar.js';
 
 test('start times match the January 2026 handicap sheet', () => {
@@ -60,7 +60,7 @@ test('entries, privacy and organiser access', async (t) => {
   assert.equal(JSON.parse((await call('GET', '/api/state')).text).starters.length, 0);
   assert.equal((await call('POST', '/api/organiser/settings', { open: false, meeting: 'X' })).status, 200);
   assert.equal((await call('POST', '/api/enter', { ...a, first: 'Late' })).status, 403);
-  for (const p of ['/', '/tuesday-run', '/pelican-trot', '/enter', '/start-list']) {
+  for (const p of ['/', '/tuesday-run', '/pelican-trot', '/enter', '/start-list', '/results']) {
     const page = await call('GET', p);
     assert.equal(page.status, 200, p);
     assert.ok(!page.text.includes('{{'), p);
@@ -113,4 +113,51 @@ test('own entries and withdrawing', async (t) => {
   assert.match((await call('GET', '/pelican-trot.ics')).text, /:20270103T090000\r\n/);
   const css = await call('GET', '/style.css');
   assert.equal((await fetch(`${base}/style.css`, { headers: { 'if-none-match': css.headers.get('etag') } })).status, 304);
+});
+
+test('entries close themselves at 8:30am on race day, then results go up', async (t) => {
+  let time = Date.parse('2027-01-02T21:29:59Z'); // 8:29:59am in Melbourne
+  const app = createApp({ dbPath: ':memory:', password: 'pw', now: () => time }).listen(0);
+  t.after(() => { app.closeAllConnections(); app.close(); });
+  await once(app, 'listening');
+  const base = `http://127.0.0.1:${app.address().port}`;
+  let cookie = '';
+  const call = async (method, p, body) => {
+    const r = await fetch(base + p, { method, headers: { cookie, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body) });
+    return { status: r.status, headers: r.headers, json: await r.json() };
+  };
+  const state = async () => (await call('GET', '/api/state')).json;
+  const a = (await call('POST', '/api/enter', { first: 'Ann', last: 'Able', role: 'Walker', email: 'ann@example.com', fiveK: 2700 })).json;
+  await call('POST', '/api/enter', { first: 'Bob', last: 'Best', role: 'Runner', fiveK: 1500 });
+  await call('POST', '/api/enter', { first: 'No', last: 'Show', role: 'Runner', fiveK: 1800 });
+  assert.equal((await state()).open, true);
+  assert.equal((await call('POST', '/api/organiser/results', { finishes: {} })).status, 401);
+  cookie = (await call('POST', '/api/login', { password: 'pw' })).headers.get('set-cookie').split(';')[0];
+  assert.equal((await call('POST', '/api/organiser/results', { finishes: { 1: '9:52:00' } })).status, 400);
+
+  time += 1000;
+  assert.equal((await state()).open, false);
+  assert.deepEqual((await state()).starters.map((s) => s.start), ['9:00:00', '9:17:24', '9:23:12']);
+  assert.equal((await call('POST', '/api/enter', { first: 'Late', last: 'One', role: 'Runner', fiveK: 1500 })).status, 403);
+  assert.equal((await call('POST', '/api/withdraw', { token: a.token })).status, 403);
+
+  const save = (finishes, publish) => call('POST', '/api/organiser/results', { finishes, publish });
+  assert.match((await save({ 1: '9:52:10', 2: '9:20' }, true)).json.error, /Bob Best/);
+  assert.equal((await state()).results, null); // a bad row saves nothing
+  await save({ 1: '9:52:10', 2: '51:12', 3: '' }, false);
+  assert.equal((await state()).results, null);
+  await save({}, true);
+  assert.deepEqual((await state()).results, [
+    { place: 1, name: 'Bob B.', role: 'Runner', finish: '9:51:12', time: '28:00' },
+    { place: 2, name: 'Ann A.', role: 'Walker', finish: '9:52:10', time: '52:10' },
+  ]);
+  assert.equal((await state()).over, false);
+  time = Date.parse('2027-01-03T13:00:00Z');
+  assert.equal((await state()).over, true);
+  assert.equal(parseFinish('1:02:03'), parseFinish('10:02:03'));
+  assert.throws(() => parseFinish('soon'));
+
+  assert.equal((await call('POST', '/api/organiser/settings', { open: true, contactEmail: 'nope' })).status, 400);
+  await call('POST', '/api/organiser/settings', { open: true, contactEmail: 'hello@example.com' });
+  assert.equal((await state()).contactEmail, 'hello@example.com');
 });
