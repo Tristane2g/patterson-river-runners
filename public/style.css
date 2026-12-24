@@ -78,6 +78,8 @@ form .btn { justify-self: start; }
 .starters { list-style: none; padding: 0; margin: 1.5rem 0 0; }
 .starters li { display: grid; grid-template-columns: 7.5rem 1fr; padding-block: .8rem; border-top: 1px solid var(--line); }
 .gun { font-weight: 800; font-variant-numeric: tabular-nums; } .names { overflow-wrap: anywhere; }
+.agree { display: flex; gap: .7rem; align-items: flex-start; font-weight: 400; } .agree input { flex: none; width: 1.35rem; height: 1.35rem; margin: .1rem 0 0; accent-color: var(--navy); }
+footer p { flex: 0 0 100%; margin: 0; max-width: 46rem; color: var(--muted); }
 footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; padding-block: 2rem; }
 
 .calc { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem 2rem; margin-top: 2.5rem; max-width: none; } .calc p { margin: 0 0 .7rem; font-size: 1.25rem; font-weight: 700; }

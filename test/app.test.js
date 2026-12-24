@@ -23,12 +23,13 @@ test('entries, privacy and organiser access', async (t) => {
     const r = await fetch(base + p, { method, headers: { cookie, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body) });
     return { status: r.status, headers: r.headers, text: await r.text() };
   };
-  const a = { first: '=Test', last: 'Runner', email: 'a@example.com', role: 'Runner', plans: 'Coffee/Food', fiveK: 1800 };
+  const a = { first: '=Test', last: 'Runner', email: 'a@example.com', role: 'Runner', plans: 'Coffee/Food', fiveK: 1800, agree: true };
 
   const ok = await call('POST', '/api/enter', a);
   assert.equal(JSON.parse(ok.text).start, '9:23:12');
   assert.equal((await call('POST', '/api/enter', { ...a, first: '=TEST' })).status, 409);
   assert.equal((await call('POST', '/api/enter', { ...a, first: 'B', fiveK: 60 })).status, 400);
+  assert.equal((await call('POST', '/api/enter', { ...a, first: 'B', agree: false })).status, 400);
   assert.equal((await call('POST', '/api/enter', { ...a, first: 'Vol', role: 'Volunteer', fiveK: null })).status, 200);
 
   const pub = await call('GET', '/api/state');
@@ -91,8 +92,8 @@ test('own entries and withdrawing', async (t) => {
   };
   const state = async () => (await call('GET', '/api/state')).json;
 
-  const fast = (await call('POST', '/api/enter', { first: 'Fast', last: 'One', role: 'Runner', fiveK: 1200 })).json;
-  const slow = (await call('POST', '/api/enter', { first: 'Slow', last: 'One', role: 'Walker', fiveK: 3600 })).json;
+  const fast = (await call('POST', '/api/enter', { first: 'Fast', last: 'One', role: 'Runner', fiveK: 1200, agree: true })).json;
+  const slow = (await call('POST', '/api/enter', { first: 'Slow', last: 'One', role: 'Walker', fiveK: 3600, agree: true })).json;
   const mine = (await call('POST', '/api/mine', { tokens: [fast.token, 'nope', 7, null] })).json;
   assert.deepEqual(mine.trot.map((e) => [e.name, e.start]), [['Fast O.', '9:46:24']]);
   assert.equal((await call('POST', '/api/withdraw', { token: 'f'.repeat(32) })).status, 404);
@@ -127,9 +128,9 @@ test('entries close themselves at 8:30am on race day, then results go up', async
     return { status: r.status, headers: r.headers, json: await r.json() };
   };
   const state = async () => (await call('GET', '/api/state')).json;
-  const a = (await call('POST', '/api/enter', { first: 'Ann', last: 'Able', role: 'Walker', email: 'ann@example.com', fiveK: 2700 })).json;
-  await call('POST', '/api/enter', { first: 'Bob', last: 'Best', role: 'Runner', fiveK: 1500 });
-  await call('POST', '/api/enter', { first: 'No', last: 'Show', role: 'Runner', fiveK: 1800 });
+  const a = (await call('POST', '/api/enter', { first: 'Ann', last: 'Able', role: 'Walker', email: 'ann@example.com', fiveK: 2700, agree: true })).json;
+  await call('POST', '/api/enter', { first: 'Bob', last: 'Best', role: 'Runner', fiveK: 1500, agree: true });
+  await call('POST', '/api/enter', { first: 'No', last: 'Show', role: 'Runner', fiveK: 1800, agree: true });
   assert.equal((await state()).open, true);
   assert.equal((await call('POST', '/api/organiser/results', { finishes: {} })).status, 401);
   cookie = (await call('POST', '/api/login', { password: 'pw' })).headers.get('set-cookie').split(';')[0];
@@ -138,7 +139,7 @@ test('entries close themselves at 8:30am on race day, then results go up', async
   time += 1000;
   assert.equal((await state()).open, false);
   assert.deepEqual((await state()).starters.map((s) => s.start), ['9:00:00', '9:17:24', '9:23:12']);
-  assert.equal((await call('POST', '/api/enter', { first: 'Late', last: 'One', role: 'Runner', fiveK: 1500 })).status, 403);
+  assert.equal((await call('POST', '/api/enter', { first: 'Late', last: 'One', role: 'Runner', fiveK: 1500, agree: true })).status, 403);
   assert.equal((await call('POST', '/api/withdraw', { token: a.token })).status, 403);
 
   const save = (finishes, publish) => call('POST', '/api/organiser/results', { finishes, publish });

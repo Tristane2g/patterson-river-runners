@@ -38,10 +38,10 @@ const SITE = process.env.SITE_URL ?? (process.env.RAILWAY_PUBLIC_DOMAIN ? `https
 
 const LAYOUT = readFileSync(path.join(ROOT, 'pages/layout.html'), 'utf8');
 const PAGES = Object.fromEntries([
-  ['/', 'home', 'Patterson River Runners', 'Patterson River Runners run and walk a free 5.8km lap around Patterson River every Tuesday at 6am. Meet at the boat ramp by the Parks Victoria building.'],
+  ['/', 'home', 'Patterson River Runners', 'A group of friends who run and walk a 5.8km lap around Patterson River every Tuesday at 6am. It’s free. Meet at the boat ramp by the Parks Victoria building.'],
   ['/tuesday-run', 'tuesday-run', 'Tuesday run | Patterson River Runners', 'A free 5.8km lap around the river every Tuesday at 6am. Meet at the boat ramp by the Parks Victoria building.'],
-  ['/pelican-trot', 'pelican-trot', 'Pelican Trot 2027 | Patterson River Runners', 'The Pelican Trot is a free 5.8km handicap run on Sunday 3 January 2027 at 9am. See how the start times work.'],
-  ['/enter', 'enter', 'Enter the Pelican Trot | Patterson River Runners', 'Enter the Pelican Trot and get your estimated start time from your 5km time.'],
+  ['/pelican-trot', 'pelican-trot', 'Pelican Trot 2027 | Patterson River Runners', 'The Pelican Trot is a free, casual 5.8km handicap run with friends on Sunday 3 January 2027 at 9am. See how the start times work.'],
+  ['/enter', 'enter', 'Put your name down | Pelican Trot', 'Put your name down for the Pelican Trot and get your estimated start time from your 5km time.'],
   ['/results', 'results', 'Pelican Trot results | Patterson River Runners', 'Results from the Pelican Trot on Sunday 3 January 2027.'],
   ['/start-list', 'start-list', 'Pelican Trot start list | Patterson River Runners', 'Who is running the Pelican Trot on Sunday 3 January 2027, and when they start.'],
 ].map(([url, file, title, description]) => [url, LAYOUT
@@ -75,7 +75,7 @@ export function parseEntry(b) {
   const role = b.role;
   const plans = b.plans ?? '';
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Bad('That email address looks incomplete.');
-  if (!ROLES.includes(role)) throw new Bad('Choose running, walking or volunteering.');
+  if (!ROLES.includes(role)) throw new Bad('Choose running, walking or helping out.');
   if (!PLANS.includes(plans)) throw new Bad('Choose one of the after-run options.');
   let fiveK = null;
   if (role !== 'Volunteer') {
@@ -150,7 +150,7 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
     const key = (x) => `${x.first} ${x.last}`.toLowerCase();
     const clash = db.prepare('SELECT id, first, last FROM entries WHERE withdrawn = 0').all()
       .some((r) => r.id !== exceptId && key(r) === key(e));
-    if (clash) throw new Bad(`${e.first} ${e.last} is already entered. To change a time, withdraw it on the device you entered from and enter again, or ask an organiser. If you share a name, add your middle initial.`, 409);
+    if (clash) throw new Bad(`${e.first} ${e.last} is already on the list. To change a time, withdraw it on the device you used and put your name down again, or ask one of us. If you share a name, add your middle initial.`, 409);
   };
   const insert = (e) => {
     assertNew(e);
@@ -222,7 +222,8 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
       limit(req, 'enter', 20, 10 * 60_000);
       const body = await readJson(req);
       if (body.website) throw new Bad('Could not accept that entry.'); // hidden field only bots fill in
-      if (!isOpen()) throw new Bad('Entries are closed.', 403);
+      if (!isOpen()) throw new Bad('Names are closed.', 403);
+      if (body.agree !== true) throw new Bad('Tick the box to say you’re responsible for yourself.');
       const e = parseEntry(body);
       const token = insert(e);
       return { first: e.first, role: e.role, start: withStart(e, slowest()).start, token };
@@ -246,7 +247,7 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
       if (typeof token !== 'string' || !/^[a-f0-9]{32}$/.test(token)) throw new Bad('Entry not found.', 404);
       if (!db.prepare('SELECT 1 FROM entries WHERE token = ? AND withdrawn = 0').get(token)) throw new Bad('Entry not found.', 404);
       // Withdrawing can move everyone's time, so after entries close it goes through an organiser.
-      if (!isOpen()) throw new Bad('Start times are final. Tell an organiser if you can’t make it.', 403);
+      if (!isOpen()) throw new Bad('Start times are final. Tell one of us if you can’t make it.', 403);
       db.prepare('UPDATE entries SET withdrawn = 1 WHERE token = ?').run(token);
       return { ok: true };
     }

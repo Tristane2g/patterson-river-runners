@@ -59,7 +59,7 @@ function moveTo(f) {
   $('scrub').value = f * 1000;
   $('scrub').setAttribute('aria-valuetext', clock(Math.round(now)));
 }
-function stop() { cancelAnimationFrame(playing); playing = 0; $('play').textContent = 'Play the race'; }
+function stop() { cancelAnimationFrame(playing); playing = 0; $('play').textContent = 'Play the run'; }
 function play() {
   const from = at >= 1 ? 0 : at;
   let began;
@@ -120,7 +120,7 @@ async function loadMine() {
   if (!box || box.querySelector('[data-sure]:not(:disabled)')) return;
   const tokens = saved();
   const mine = tokens.length ? await post('/api/mine', { tokens }) : { trot: [] };
-  const rows = mine.trot.map((e) => mineRow(`${e.name} ${e.start ? `${open ? 'estimated' : 'final'} start ${e.start}` : 'is volunteering'}`, e.token, open && 'Withdraw'));
+  const rows = mine.trot.map((e) => mineRow(`${e.name} ${e.start ? `${open ? 'estimated' : 'final'} start ${e.start}` : 'is helping out'}`, e.token, open && 'Withdraw'));
   box.replaceChildren(...rows);
   box.hidden = !rows.length;
 }
@@ -141,7 +141,7 @@ function drawTuesday({ date, startsAt }) {
   tick();
 }
 
-const TUESDAY_TEXT = 'Come for a run with us. Patterson River Runners do a 5.8km lap around the river every Tuesday at 6am, from the boat ramp. Run it or walk it. It’s free.';
+const TUESDAY_TEXT = 'Come for a run with us. We’re a group of friends who do a 5.8km lap around the river every Tuesday at 6am, from the boat ramp. Run it or walk it. It’s free.';
 const TROT_TEXT = 'Come and do the Pelican Trot with me. It’s a free 5.8km handicap run at Patterson River on Sunday 3 January. Be there by 8:45am for a 9am start, then stay for coffee and breakfast.';
 for (const btn of document.querySelectorAll('[data-share]')) {
   const label = btn.textContent;
@@ -167,7 +167,7 @@ function refresh() {
   const t = volunteer ? null : fiveK();
   $('bib').classList.remove('done');
   $('bib-link').hidden = true;
-  $('bib-top').textContent = volunteer ? 'Volunteering' : 'Your estimated start';
+  $('bib-top').textContent = volunteer ? 'Helping out' : 'Your estimated start';
   $('bib-time').textContent = volunteer ? 'Thanks' : t ? clock(startSeconds(t, slowest)) : '9:–:–';
   $('bib-note').textContent = volunteer ? 'We couldn’t run it without you.'
     : t ? `${minSec(projectedSeconds(t))} projected for 5.8km. Final times are set at 8:30am on the day.` : 'Add your 5km time to see it.';
@@ -177,7 +177,7 @@ function drawTrotBar(s) {
   if (!$('trot-bar')) return;
   $('trot-bar').hidden = s.over && !s.results;
   if (s.results) $('trot-line').textContent = 'the results are in.';
-  $('trot-go').textContent = s.results ? 'See the results' : s.open ? 'Enter' : 'Start list';
+  $('trot-go').textContent = s.results ? 'See the results' : s.open ? 'Put your name down' : 'Start list';
   $('trot-go').href = s.results ? '/results' : s.open ? '/enter' : '/start-list';
 }
 function drawResults({ results }) {
@@ -223,8 +223,8 @@ async function load(strict) {
     drawResults(s);
     if (!$('list')) return;
     const n = s.starters.length;
-    const vols = s.volunteers ? `, ${s.volunteers} volunteering` : '';
-    $('count').textContent = n ? `${n} starting${vols}. ${s.open ? 'These are estimates. Final times go up here at 8:30am on the day.' : 'Entries are closed and these times are final.'}` : `No starters yet${vols}. Yours could be the first name on the board.`;
+    const vols = s.volunteers ? `, ${s.volunteers} helping out` : '';
+    $('count').textContent = n ? `${n} starting${vols}. ${s.open ? 'These are estimates. Final times go up here at 8:30am on the day.' : 'Names are closed and these times are final.'}` : `No starters yet${vols}. Yours could be the first name on the board.`;
     const groups = new Map();
     for (const p of s.starters) groups.set(p.start, [...(groups.get(p.start) ?? []), p]);
     $('list').replaceChildren(...[...groups].map(([time, people]) => {
@@ -251,10 +251,15 @@ form?.addEventListener('submit', async (ev) => {
     form.min.focus();
     return;
   }
+  if (!form.agree.checked) {
+    $('error').textContent = 'Tick the box to say you’re responsible for yourself.';
+    form.agree.focus();
+    return;
+  }
   const btn = form.querySelector('button');
   btn.disabled = true;
   try {
-    const out = await post('/api/enter', { role, first: form.first.value, last: form.last.value, email: form.email.value, plans: form.plans.value, website: form.website.value, fiveK: t });
+    const out = await post('/api/enter', { role, first: form.first.value, last: form.last.value, email: form.email.value, plans: form.plans.value, website: form.website.value, agree: form.agree.checked, fiveK: t });
     save([...saved(), out.token]);
     form.reset();
     refresh();
@@ -262,7 +267,7 @@ form?.addEventListener('submit', async (ev) => {
     $('bib-link').hidden = false;
     $('bib-top').textContent = `You’re in, ${out.first}`;
     $('bib-time').textContent = out.start ?? 'Thanks';
-    $('bib-note').textContent = out.start ? 'That’s your estimated start. It can move until entries close at 8:30am on the day, so check the start list then. Be there by 8:45am, whatever your start time.' : 'We’ll see you on Sunday 3 January. Be there by 8:45am.';
+    $('bib-note').textContent = out.start ? 'That’s your estimated start. It can move until names close at 8:30am on the day, so check the start list then. Be there by 8:45am, whatever your start time.' : 'We’ll see you on Sunday 3 January. Be there by 8:45am.';
     $('bib').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     load();
   } catch (err) {
