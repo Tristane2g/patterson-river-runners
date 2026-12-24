@@ -142,7 +142,7 @@ function drawTuesday({ date, startsAt }) {
 }
 
 const TUESDAY_TEXT = 'Come for a run with us. Patterson River Runners do a 5.8km lap around the river every Tuesday at 6am, from the boat ramp. Run it or walk it. It’s free.';
-const TROT_TEXT = 'Come and do the Pelican Trot with me. It’s a free 5.8km handicap run at Patterson River on Sunday 3 January, 9am.';
+const TROT_TEXT = 'Come and do the Pelican Trot with me. It’s a free 5.8km handicap run at Patterson River on Sunday 3 January. Be there by 8:45am for a 9am start, then stay for coffee and breakfast.';
 for (const btn of document.querySelectorAll('[data-share]')) {
   const label = btn.textContent;
   btn.addEventListener('click', async () => {
@@ -262,7 +262,7 @@ form?.addEventListener('submit', async (ev) => {
     $('bib-link').hidden = false;
     $('bib-top').textContent = `You’re in, ${out.first}`;
     $('bib-time').textContent = out.start ?? 'Thanks';
-    $('bib-note').textContent = out.start ? 'That’s your estimated start. It can move until entries close at 8:30am on the day, so check the start list then.' : 'We’ll see you on Sunday 3 January.';
+    $('bib-note').textContent = out.start ? 'That’s your estimated start. It can move until entries close at 8:30am on the day, so check the start list then. Be there by 8:45am, whatever your start time.' : 'We’ll see you on Sunday 3 January. Be there by 8:45am.';
     $('bib').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     load();
   } catch (err) {

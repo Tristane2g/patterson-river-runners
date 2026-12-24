@@ -39,4 +39,4 @@ const ics = (uid, name, start, extra, place) => [
 ].map(fold).join('\r\n');
 
 export const tuesdayIcs = (place) => ics('tuesday-run', 'Patterson River Runners', `${nextRun().date.replaceAll('-', '')}T060000`, ['RRULE:FREQ=WEEKLY;BYDAY=TU'], place);
-export const trotIcs = (place) => ics('pelican-trot-2027', 'Pelican Trot', '20270103T090000', [], place);
+export const trotIcs = (place) => ics('pelican-trot-2027', 'Pelican Trot', '20270103T090000', [`DESCRIPTION:${text('Be there by 8:45am, even if your own start is later. Entries close at 8:30am. Coffee and breakfast after, or a swim if it’s hot, so bring your bathers.')}`], place);
