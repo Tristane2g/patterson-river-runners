@@ -38,8 +38,8 @@ const SITE = process.env.SITE_URL ?? (process.env.RAILWAY_PUBLIC_DOMAIN ? `https
 
 const LAYOUT = readFileSync(path.join(ROOT, 'pages/layout.html'), 'utf8');
 const PAGES = Object.fromEntries([
-  ['/', 'home', 'Patterson River Runners', 'Patterson River Runners run a free lap around Patterson River every Tuesday at 6am. Meet at the boat ramp by the Parks Victoria building.'],
-  ['/tuesday-run', 'tuesday-run', 'Tuesday run | Patterson River Runners', 'A free lap around the river every Tuesday at 6am. Meet at the boat ramp by the Parks Victoria building.'],
+  ['/', 'home', 'Patterson River Runners', 'Patterson River Runners run and walk a free 5.8km lap around Patterson River every Tuesday at 6am. Meet at the boat ramp by the Parks Victoria building.'],
+  ['/tuesday-run', 'tuesday-run', 'Tuesday run | Patterson River Runners', 'A free 5.8km lap around the river every Tuesday at 6am. Meet at the boat ramp by the Parks Victoria building.'],
   ['/pelican-trot', 'pelican-trot', 'Pelican Trot 2027 | Patterson River Runners', 'The Pelican Trot is a free 5.8km handicap run on Sunday 3 January 2027 at 9am. See how the start times work.'],
   ['/enter', 'enter', 'Enter the Pelican Trot | Patterson River Runners', 'Enter the Pelican Trot and get your estimated start time from your 5km time.'],
   ['/results', 'results', 'Pelican Trot results | Patterson River Runners', 'Results from the Pelican Trot on Sunday 3 January 2027.'],
@@ -118,8 +118,8 @@ export function createApp({ dbPath, password, now = Date.now }) {
 
   if (!db.prepare('PRAGMA table_info(entries)').all().some((c) => c.name === 'finish')) db.exec('ALTER TABLE entries ADD COLUMN finish INTEGER');
 
-  const defaults = { open: '1', meeting: 'Patterson River boat ramp, by the Parks Victoria building on Launching Way, Carrum', notice: '', contactEmail: '', results: '0',
-    mapUrl: 'https://www.google.com/maps/search/?api=1&query=Patterson+River+Boat+Ramp+Launching+Way+Carrum+VIC+3197',
+  const defaults = { open: '1', meeting: 'Patterson River boat ramp, by the Parks Victoria building on the Dandenong Creek Trail, Carrum', notice: '', contactEmail: '', results: '0',
+    mapUrl: 'https://maps.app.goo.gl/GAeE5vbRK8iRxJdQA',
     facebookUrl: 'https://www.facebook.com/share/1DXVBVBNUV/', chatUrl: 'https://m.me/ch/AbZEMJz97XbC20dW/' };
   const settings = () => {
     const out = { ...defaults };
