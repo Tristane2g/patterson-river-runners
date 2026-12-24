@@ -35,7 +35,7 @@ function drawLanes() {
     const track = el('div', 'track');
     const trail = el('div', 'trail');
     const bird = el('img', 'bird');
-    bird.src = '/icon.png';
+    bird.src = '/pelican-icon.png';
     bird.alt = '';
     track.append(trail, bird);
     row.append(who, track);

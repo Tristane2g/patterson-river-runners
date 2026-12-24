@@ -21,11 +21,11 @@ const STATIC = {
   '/handicap.js': ['handicap.js', 'text/javascript; charset=utf-8'],
   '/archivo.woff2': ['archivo.woff2', 'font/woff2'],
   ...Object.fromEntries(['group', 'medals', 'river', 'singlets', 'early', 'shirts', 'path', 'coffee', 'big-pelican', 'waiting'].map((n) => [`/photo-${n}.jpg`, [`photo-${n}.jpg`, 'image/jpeg']])),
-  '/club-logo.png': ['club-logo.png', 'image/png'],
+  '/runners-logo.png': ['runners-logo.png', 'image/png'],
   '/pin.svg': ['pin.svg', 'image/svg+xml'],
-  '/icon.png': ['icon.png', 'image/png'],
-  '/pelican-sunrise.jpg': ['pelican-sunrise.jpg', 'image/jpeg'],
-  '/share-pelican.jpg': ['share-pelican.jpg', 'image/jpeg'],
+  '/pelican-icon.png': ['pelican-icon.png', 'image/png'],
+  '/river-pelican.jpg': ['river-pelican.jpg', 'image/jpeg'],
+  '/share-river.jpg': ['share-river.jpg', 'image/jpeg'],
 };
 const pack = (type, body) => ({
   type, body,
