@@ -161,3 +161,15 @@ test('entries close themselves at 8:30am on race day, then results go up', async
   await call('POST', '/api/organiser/settings', { open: true, contactEmail: 'hello@example.com' });
   assert.equal((await state()).contactEmail, 'hello@example.com');
 });
+
+test('other addresses lead to the main one', async (t) => {
+  const app = createApp({ dbPath: ':memory:', password: 'pw', home: 'https://club.example' }).listen(0);
+  t.after(() => { app.closeAllConnections(); app.close(); });
+  await once(app, 'listening');
+  const go = (p, host) => fetch(`http://127.0.0.1:${app.address().port}${p}`, { redirect: 'manual', headers: { 'x-forwarded-host': host } });
+  assert.equal((await go('/enter', 'www.club.example')).headers.get('location'), 'https://club.example/enter');
+  assert.equal((await go('//evil.example/x', 'www.club.example')).headers.get('location'), 'https://club.example/');
+  assert.equal((await go('/enter', 'club.example')).status, 200);
+  assert.equal((await go('/health', 'anything')).status, 200);
+  assert.equal((await go('/api/state', 'www.club.example')).status, 200);
+});

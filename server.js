@@ -104,7 +104,7 @@ const csvCell = (v) => {
   return `"${s.replaceAll('"', '""')}"`;
 };
 
-export function createApp({ dbPath, password, now = Date.now }) {
+export function createApp({ dbPath, password, now = Date.now, home = process.env.SITE_URL }) {
   const db = new DatabaseSync(dbPath);
   db.exec(`PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS entries (
@@ -343,6 +343,11 @@ export function createApp({ dbPath, password, now = Date.now }) {
       const ics = { '/tuesday.ics': tuesdayIcs, '/pelican-trot.ics': trotIcs };
       if (get && Object.hasOwn(ics, url.pathname)) {
         return send(200, 'text/calendar; charset=utf-8', ics[url.pathname](settings().meeting), { 'Cache-Control': 'no-cache' });
+      }
+      // Send www and the old Railway address to the main one, so entries saved on a phone stay in one place.
+      const host = (req.headers['x-forwarded-host'] ?? req.headers.host ?? '').toLowerCase();
+      if (get && home && host !== new URL(home).host) {
+        return send(302, 'text/plain; charset=utf-8', 'Moved', { Location: new URL(home).origin + (Object.hasOwn(FILES, url.pathname) ? url.pathname : '/') });
       }
       const file = get && Object.hasOwn(FILES, url.pathname) && FILES[url.pathname];
       if (!file) return send(404, 'text/plain; charset=utf-8', 'Page not found');
