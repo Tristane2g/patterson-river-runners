@@ -30,7 +30,7 @@ function beep(high) {
   g.gain.value = 0.25;
   o.connect(g).connect(audio.destination);
   o.start();
-  o.stop(audio.currentTime + (high ? 0.6 : 0.15));
+  o.stop(audio.currentTime + (high ? 0.5 : 0.15));
 }
 function left(ms) {
   const s = Math.ceil(ms / 1000);
@@ -38,27 +38,47 @@ function left(ms) {
   if (s >= 3600) return `in ${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`;
   return s >= 60 ? `in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `in ${s}`;
 }
+// A board, like departures: everyone about to go has their own countdown, however close together they are.
+const LINE_UP = 60_000;
+const GO = 4000;
+let rows = new Map();
 function tick() {
   const t = now();
   put('clock', timeOfDay(t));
-  const going = groups.findLast((g) => t >= g.at && t < g.at + 4000);
-  const next = groups.find((g) => t < g.at);
-  document.body.classList.toggle('go', !!going);
-  const show = going ?? next;
-  put('next-h', !groups.length ? 'Nobody’s on the list yet' : going ? 'Go!' : next ? `Next off at ${next.start}` : 'Everyone’s off');
-  put('who', show ? show.names.join(', ') : '');
-  put('left', !going && next ? left(next.at - t) : '');
-  const after = groups.filter((g) => t < g.at && g !== show).slice(0, 5).map((g) => `${g.start}  ${g.names.join(', ')}`);
-  if ($('after').dataset.now !== after.join('|')) {
-    $('after').dataset.now = after.join('|');
-    $('after').replaceChildren(...after.map((x) => Object.assign(document.createElement('li'), { textContent: x })));
-  }
+  const ahead = groups.filter((g) => t < g.at + GO);
+  const next = ahead.find((g) => t < g.at);
+  put('next-h', !groups.length ? 'Nobody’s on the list yet' : !ahead.length ? 'Everyone’s off' : ahead[0].at - t <= LINE_UP ? 'On the line now' : 'Next off');
+  const show = ahead.filter((g, i) => i < 3 || g.at - t <= LINE_UP).slice(0, 12);
+  const old = rows;
+  rows = new Map(show.map((g) => {
+    const li = old.get(g.at) ?? document.createElement('li');
+    if (!li.firstChild) li.append(...['b', 'span', 'strong'].map((x) => document.createElement(x)));
+    const [when, who, count] = li.children;
+    const going = t >= g.at;
+    const s = Math.ceil((g.at - t) / 1000);
+    li.className = going ? 'go' : s <= 10 ? 'ready' : g.at - t <= LINE_UP ? 'line' : '';
+    for (const [el, text] of [[when, g.start], [who, g.names.join(', ')], [count, going ? 'GO!' : left(g.at - t)]]) if (el.textContent !== text) el.textContent = text;
+    return [g.at, li];
+  }));
+  if ([...rows.values()].some((li, i) => $('board').children[i] !== li) || $('board').children.length !== rows.size) $('board').replaceChildren(...rows.values());
+  const more = groups.filter((g) => g.at > (show.at(-1)?.at ?? Infinity)).reduce((n, g) => n + g.names.length, 0);
+  put('more', more ? `${more} more to come` : '');
+  // A long beep for every start. The 3, 2, 1 only when nobody else is going in the middle of it.
+  const last = groups.findLast((g) => t >= g.at);
   const s = next ? Math.ceil((next.at - t) / 1000) : 99;
-  const mark = going ? going.at : s <= 3 ? next.at - s * 1000 : 0;
-  if (mark && mark !== beeped) { beeped = mark; beep(!!going); }
+  const mark = last && t < last.at + 1000 ? last.at : s <= 3 && !(last && next.at - last.at < 4000) ? next.at - s * 1000 : 0;
+  if (mark && mark !== beeped) { beeped = mark; beep(mark === last?.at); }
+}
+// See it with a crowd, any day: /start-clock#practice
+function pretend() {
+  const from = Math.ceil(now() / 1000) * 1000 + 15_000;
+  const plan = [[0, 'Wendy P.'], [10, 'Percy P.', 'Lola P.', 'Gus P.', 'Tina P.', 'Billy P.'], [12, 'Rosie P.'], [14, 'Dev P.', 'Marg P.'], [15, 'Kev P.'], [18, 'Jo P.'], [30, 'Sal P.', 'Ned P.', 'Bea P.'], [33, 'Abe P.'], [90, 'Zara P.']];
+  groups = plan.map(([s, ...names]) => ({ at: from + s * 1000, start: timeOfDay(from + s * 1000), names }));
+  put('note', 'Practice with pretend names.');
 }
 $('sound').onclick = () => { audio ??= new AudioContext(); audio.resume(); beep(true); $('sound').textContent = 'Beeps are on'; };
 setInterval(tick, 100);
-setInterval(load, 15_000);
 stayAwake();
-load().then(tick);
+if (location.hash === '#practice') load().then(pretend).then(tick);
+else { setInterval(load, 15_000); load().then(tick); }
+addEventListener('hashchange', () => location.reload());

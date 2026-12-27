@@ -22,6 +22,6 @@ The site lives at https://pattersonriverrunners.com, set by the `SITE_URL` varia
 
 ## Finish line
 
-- `/start-clock` counts each runner off. `/finish-line` (organisers) is one big button, tapped once per finisher. Each finisher gets the next numbered card, scans it and picks their name. Results then show at `/results` by themselves.
+- `/start-clock` counts each runner off, however close together they are. `/start-clock#practice` shows it with a pretend crowd. `/finish-line` (organisers) is one big button, tapped once per finisher. Each finisher gets the next numbered card, scans it and picks their name. Results then show at `/results` by themselves.
 - Card addresses are `/c/<number>-<code>`. The codes come from a secret kept in the database, so cards printed for one database don't work with another. `GET /api/organiser/cards` lists them.
 - Anything tapped or scanned before `CLOSES_AT` is practice and never reaches the results.
