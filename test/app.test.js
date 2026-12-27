@@ -7,7 +7,12 @@ import { nextRun } from '../calendar.js';
 
 test('start times match the January 2026 handicap sheet', () => {
   const sheet = { 50: '9:00:00', 45: '9:05:48', 43: '9:08:07', 35: '9:17:24', 33: '9:19:43', 32: '9:20:53', 31: '9:22:02', 30: '9:23:12', 29: '9:24:22', 28: '9:25:31', 27: '9:26:41', 26: '9:27:50', 25: '9:29:00', 24: '9:30:10', 23: '9:31:19', 22.3: '9:32:08', 22: '9:32:29', 21: '9:33:38', 20: '9:34:48', 19.6: '9:35:16' };
-  for (const [min, want] of Object.entries(sheet)) assert.equal(clock(startSeconds(Math.round(min * 60))), want, `${min} min`);
+  const secs = (c) => c.split(':').reduce((n, x) => n * 60 + Number(x), 0);
+  for (const [min, was] of Object.entries(sheet)) {
+    const start = startSeconds(Math.round(min * 60));
+    assert.ok(Math.abs(start - secs(was)) <= 10, `${min} min`);
+    assert.equal(start % 20, 0);
+  }
   assert.equal(slowest5k([1500, 3300], true), 3300);
   assert.equal(slowest5k([1500, 2700], true), 3000);
   assert.equal(slowest5k([1500, 2700], false), 2700);
@@ -26,7 +31,7 @@ test('entries, privacy and organiser access', async (t) => {
   const a = { first: '=Test', last: 'Runner', email: 'a@example.com', role: 'Runner', plans: 'Coffee/Food', fiveK: 1800, agree: true };
 
   const ok = await call('POST', '/api/enter', a);
-  assert.equal(JSON.parse(ok.text).start, '9:23:12');
+  assert.equal(JSON.parse(ok.text).start, '9:23:20');
   assert.equal((await call('POST', '/api/enter', { ...a, first: '=TEST' })).status, 409);
   assert.equal((await call('POST', '/api/enter', { ...a, first: 'B', fiveK: 60 })).status, 400);
   assert.equal((await call('POST', '/api/enter', { ...a, first: 'B', agree: false })).status, 400);
@@ -48,11 +53,11 @@ test('entries, privacy and organiser access', async (t) => {
   // The slowest entrant sets everyone's time; closing entries makes it final.
   const starts = async () => JSON.parse((await call('GET', '/api/state')).text).starters.map((s) => s.start);
   await call('POST', '/api/organiser/entries', { ...a, first: 'Slow', fiveK: 3300 });
-  assert.deepEqual(await starts(), ['9:00:00', '9:34:48']);
+  assert.deepEqual(await starts(), ['9:00:00', '9:34:40']);
   await call('PUT', '/api/organiser/entries/3', { ...a, first: 'Slow', fiveK: 2700 });
-  assert.deepEqual(await starts(), ['9:05:48', '9:29:00']);
+  assert.deepEqual(await starts(), ['9:05:40', '9:29:00']);
   await call('POST', '/api/organiser/settings', { open: false });
-  assert.deepEqual(await starts(), ['9:00:00', '9:23:12']);
+  assert.deepEqual(await starts(), ['9:00:00', '9:23:20']);
   await call('POST', '/api/organiser/settings', { open: true });
   await call('PUT', '/api/organiser/entries/3', { ...a, first: 'Slow', fiveK: 2700, withdrawn: true });
   assert.equal((await call('POST', '/api/organiser/settings', { open: true, facebookUrl: 'https://evil.example/' })).status, 400);
@@ -95,11 +100,11 @@ test('own entries and withdrawing', async (t) => {
   const fast = (await call('POST', '/api/enter', { first: 'Fast', last: 'One', role: 'Runner', fiveK: 1200, agree: true })).json;
   const slow = (await call('POST', '/api/enter', { first: 'Slow', last: 'One', role: 'Walker', fiveK: 3600, agree: true })).json;
   const mine = (await call('POST', '/api/mine', { tokens: [fast.token, 'nope', 7, null] })).json;
-  assert.deepEqual(mine.trot.map((e) => [e.name, e.start]), [['Fast O.', '9:46:24']]);
+  assert.deepEqual(mine.trot.map((e) => [e.name, e.start]), [['Fast O.', '9:46:20']]);
   assert.equal((await call('POST', '/api/withdraw', { token: 'f'.repeat(32) })).status, 404);
   assert.equal((await call('POST', '/api/withdraw', { token: null })).status, 404);
   assert.equal((await call('POST', '/api/withdraw', { token: slow.token })).status, 200);
-  assert.deepEqual((await state()).starters.map((s) => s.start), ['9:34:48']);
+  assert.deepEqual((await state()).starters.map((s) => s.start), ['9:34:40']);
   cookie = (await call('POST', '/api/login', { password: 'pw' })).headers.get('set-cookie').split(';')[0];
   const org = await call('GET', '/api/organiser');
   assert.ok(!org.text.includes(fast.token));
@@ -138,7 +143,7 @@ test('entries close themselves at 8:30am on race day, then results go up', async
 
   time += 1000;
   assert.equal((await state()).open, false);
-  assert.deepEqual((await state()).starters.map((s) => s.start), ['9:00:00', '9:17:24', '9:23:12']);
+  assert.deepEqual((await state()).starters.map((s) => s.start), ['9:00:00', '9:17:20', '9:23:20']);
   assert.equal((await call('POST', '/api/enter', { first: 'Late', last: 'One', role: 'Runner', fiveK: 1500, agree: true })).status, 403);
   assert.equal((await call('POST', '/api/withdraw', { token: a.token })).status, 403);
 
@@ -149,7 +154,7 @@ test('entries close themselves at 8:30am on race day, then results go up', async
   assert.equal((await state()).results, null);
   await save({}, true);
   assert.deepEqual((await state()).results, [
-    { place: 1, name: 'Bob B.', role: 'Runner', finish: '9:51:12', time: '28:00' },
+    { place: 1, name: 'Bob B.', role: 'Runner', finish: '9:51:12', time: '27:52' },
     { place: 2, name: 'Ann A.', role: 'Walker', finish: '9:52:10', time: '52:10' },
   ]);
   assert.equal((await state()).over, false);

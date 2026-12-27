@@ -9,6 +9,7 @@ export const RACE = {
   startSeconds: 9 * 3600,
   assumedSlowest: 50 * 60,
   ratio: 5.8 / 5,
+  gap: 20, // seconds: starts are rounded to this, so groups never leave closer together
   min5k: 12 * 60,
   max5k: 90 * 60,
 };
@@ -28,7 +29,7 @@ export function slowest5k(times, open) {
 }
 
 export function startSeconds(fiveK, slowest = RACE.assumedSlowest) {
-  return RACE.startSeconds + Math.max(0, Math.round((slowest - fiveK) * RACE.ratio));
+  return RACE.startSeconds + Math.max(0, Math.round((slowest - fiveK) * RACE.ratio / RACE.gap)) * RACE.gap;
 }
 
 export function finishSeconds(slowest) {
