@@ -10,11 +10,13 @@
     <div id="card-you" hidden><h2 id="card-you-h"></h2><p class="actions"><button class="btn" id="card-yes">Yes, that’s me</button><button class="link" id="card-no">No, show the list</button></p></div>
     <div id="card-pick" hidden>
       <h2>Tap your name</h2>
+      <button class="link" id="card-keep" hidden></button>
       <label>Search<input id="card-search" autocomplete="off" placeholder="First name"></label>
       <div id="card-names"></div>
       <p class="hint">Can’t see your name? Tell one of us your card number.</p>
     </div>
-    <div id="card-done" hidden><h2 id="card-done-h"></h2><p class="actions"><a class="btn" href="/results">See the results</a><button class="link" id="card-wrong">That’s not me</button></p></div>
+    <p id="card-over" hidden>The results are final now. Tell one of us if something’s wrong.</p>
+    <div id="card-done" hidden><h2 id="card-done-h" tabindex="-1"></h2><p class="actions"><a class="btn" href="/results">See the results</a><button class="link" id="card-wrong">That’s not me</button></p><p class="hint" id="card-not">Not you? Tell one of us your card number.</p></div>
   </div>
 </section>
 <script type="module" src="/card.js"></script>

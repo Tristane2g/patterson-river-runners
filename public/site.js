@@ -1,4 +1,5 @@
 import { RACE, startSeconds, finishSeconds, projectedSeconds, clock, minSec } from './handicap.js';
+import { ask, recall, remember, randomHex } from './net.js';
 
 const $ = (id) => document.getElementById(id);
 const form = $('form');
@@ -19,16 +20,18 @@ function fiveK(from = form) {
 let at = 0.62; // how far through the race we are, 0 to 1
 let playing = 0;
 let runners = [];
+let field = slowest;
 function drawLanes() {
   if (!$('lanes')) return;
-  const lanes = [...new Set([slowest, 2400, 1800, 1500, 1200])].filter((t) => t <= slowest).map((t) => ({ t }));
   const mine = fiveK(calc);
-  if (mine && mine <= slowest) lanes.push({ t: mine, you: true });
+  field = open && mine ? Math.max(slowest, mine) : slowest; // a slower entry would become the first starter
+  const lanes = [...new Set([field, 2400, 1800, 1500, 1200])].filter((t) => t <= field).map((t) => ({ t }));
+  if (mine && mine <= field) lanes.push({ t: mine, you: true });
   lanes.sort((a, b) => b.t - a.t);
   $('calc-out').textContent = !mine ? 'Your estimated start shows up here.'
-    : `${open ? 'Estimated' : 'Final'} start ${clock(startSeconds(mine, slowest))}, with ${minSec(projectedSeconds(mine))} projected for 5.8km.`;
+    : `${open ? 'Estimated' : 'Final'} start ${clock(startSeconds(mine, field))}, with ${minSec(projectedSeconds(mine))} projected for 5.8km.`;
   runners = lanes.map(({ t, you }) => {
-    const start = startSeconds(t, slowest);
+    const start = startSeconds(t, field);
     const row = el('div', you ? 'lane you' : 'lane');
     const who = el('div', 'who');
     who.append(el('b', '', clock(start)), el('span', '', you ? `You, ${minSec(t)}` : `${minSec(t)} 5km`));
@@ -42,13 +45,13 @@ function drawLanes() {
     return { start, row, trail, bird };
   });
   $('lanes').replaceChildren(...runners.map((r) => r.row));
-  $('lanes').setAttribute('aria-label', `${open ? 'Estimated' : 'Final'} start by 5km time. ${lanes.map(({ t }) => `${minSec(t)} starts at ${clock(startSeconds(t, slowest))}`).join(', ')}. Everyone is due to finish at ${clock(finishSeconds(slowest))}.`);
-  $('race-note').textContent = `Everyone is due at the line at ${clock(finishSeconds(slowest))}.`;
+  $('lanes').setAttribute('aria-label', `${open ? 'Estimated' : 'Final'} start by 5km time. ${lanes.map(({ t }) => `${minSec(t)} starts at ${clock(startSeconds(t, field))}`).join(', ')}. Everyone is due to finish at ${clock(finishSeconds(field))}.`);
+  $('race-note').textContent = `Everyone is due at the line at ${clock(finishSeconds(field))}.`;
   moveTo(at);
 }
 function moveTo(f) {
   at = f;
-  const end = finishSeconds(slowest);
+  const end = finishSeconds(field);
   const now = RACE.startSeconds + (end - RACE.startSeconds) * f;
   for (const r of runners) {
     const p = Math.min(1, Math.max(0, (now - r.start) / (end - r.start)));
@@ -86,43 +89,55 @@ if ($('play')) {
 }
 
 // Trot entries made on this device, so people can check or withdraw their own.
-const saved = () => { try { return JSON.parse(localStorage.getItem('mine')) ?? []; } catch { return []; } };
-const save = (tokens) => { try { localStorage.setItem('mine', JSON.stringify(tokens.slice(-20))); } catch { /* private browsing */ } };
-const post = async (url, body) => {
-  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const out = await res.json();
-  if (!res.ok) throw new Error(out.error);
-  return out;
-};
-const problem = (err) => (err instanceof TypeError ? 'No connection. Nothing was sent, so try again.' : err.message);
+const saved = () => recall('mine', []);
+const save = (tokens) => remember('mine', [...new Set(tokens)].slice(-50));
 
 function mineRow(text, token, action) {
   const row = el('p', 'mine-row');
   const btn = el('button', 'link', action);
   btn.type = 'button';
+  const rest = () => { delete btn.dataset.sure; btn.textContent = action; };
   btn.addEventListener('click', async () => {
-    if (!btn.dataset.sure) { btn.dataset.sure = '1'; btn.textContent = 'Tap again to confirm'; return; }
+    if (!btn.dataset.sure) { btn.dataset.sure = '1'; btn.textContent = 'Tap again to confirm'; setTimeout(() => { if (!btn.disabled) rest(); }, 5000); return; }
     btn.disabled = true;
     try {
-      await post('/api/withdraw', { token });
+      await ask('POST', '/api/withdraw', { token });
       save(saved().filter((t) => t !== token));
-      $('bib')?.classList.remove('done');
-      if (form) refresh();
-      await load(true);
-    } catch (err) { btn.replaceWith(el('span', 'error', problem(err))); }
+      await load();
+    } catch (err) {
+      btn.disabled = false;
+      rest();
+      row.querySelector('.error')?.remove();
+      row.append(el('span', 'error', err.lost ? 'We couldn’t confirm that. Check the start list, then try again.' : err.message));
+    }
   });
   row.append(el('span', '', text));
   if (action) row.append(btn);
   return row;
 }
+let mineDrawn = '';
 async function loadMine() {
   const box = $('trot-mine');
-  if (!box || box.querySelector('[data-sure]:not(:disabled)')) return;
+  if (!box) return;
   const tokens = saved();
-  const mine = tokens.length ? await post('/api/mine', { tokens }) : { trot: [] };
-  const rows = mine.trot.map((e) => mineRow(`${e.name} ${e.start ? `${open ? 'estimated' : 'final'} start ${e.start}` : 'is helping out'}`, e.token, open && 'Withdraw'));
-  box.replaceChildren(...rows);
-  box.hidden = !rows.length;
+  const mine = tokens.length ? await ask('POST', '/api/mine', { tokens }) : { trot: [] };
+  if (doneToken) drawDone(mine.trot.find((e) => e.token === doneToken));
+  // Only redraw when something changed, so nobody loses their place.
+  const look = JSON.stringify([open, mine.trot]);
+  if (look === mineDrawn) return;
+  mineDrawn = look;
+  box.replaceChildren(...mine.trot.map((e) => mineRow(`${e.name} ${e.start ? `${open ? 'estimated' : 'final'} start ${e.start}` : 'is helping out'}`, e.token, open && 'Withdraw')));
+  box.hidden = !mine.trot.length;
+}
+// The card after entering: keep its time current, because later entries can move it.
+let doneToken = '';
+function drawDone(e) {
+  const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+  if (!e) { doneToken = ''; $('bib').hidden = !open; return refresh(); }
+  put('bib-time', e.start ?? 'Thanks');
+  put('bib-note', !e.start ? 'We’ll see you on Sunday 3 January at the Patterson River boat ramp, Carrum. Be there by 8:45am.'
+    : open ? 'That’s your estimated start. It could get earlier or later, even by 20 minutes, until names close at 8:30am on the day. Check the start list then. Be at the Patterson River boat ramp, Carrum, by 8:45am, whatever your start time.'
+      : 'That’s your final start. Be at the boat ramp by 8:45am.');
 }
 
 let nextStart = 0;
@@ -165,23 +180,28 @@ function refresh() {
   const volunteer = form.role.value === 'Volunteer';
   $('time').hidden = volunteer;
   const t = volunteer ? null : fiveK();
+  if (doneToken) { doneToken = ''; }
   $('bib').classList.remove('done');
   $('bib-link').hidden = true;
-  $('bib-top').textContent = volunteer ? 'Helping out' : 'Your estimated start';
-  $('bib-time').textContent = volunteer ? 'Thanks' : t ? clock(startSeconds(t, slowest)) : '9:–:–';
-  $('bib-note').textContent = volunteer ? 'We couldn’t run it without you.'
-    : t ? `${minSec(projectedSeconds(t))} projected for 5.8km. Final times are set at 8:30am on the day.` : 'Add your 5km time to see it.';
+  const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+  put('bib-top', volunteer ? 'Helping out' : 'Your estimated start');
+  put('bib-time', volunteer ? 'Thanks' : t ? clock(startSeconds(t, slowest)) : '9:–:–');
+  put('bib-note', volunteer ? 'We couldn’t run it without you.'
+    : t ? `${minSec(projectedSeconds(t))} projected for 5.8km. Final times are set at 8:30am on the day.` : 'Add your 5km time to see it.');
 }
 
 function drawTrotBar(s) {
+  const done = !!s.results?.length;
+  for (const a of document.querySelectorAll('main a[href="/enter"]:not(#trot-go)')) a.hidden = !s.open;
   if (!$('trot-bar')) return;
-  $('trot-bar').hidden = s.over && !s.results;
-  if (s.results) $('trot-line').textContent = 'the results are in.';
-  $('trot-go').textContent = s.results ? 'See the results' : s.open ? 'Put your name down' : 'Start list';
-  $('trot-go').href = s.results ? '/results' : s.open ? '/enter' : '/start-list';
+  $('trot-bar').hidden = s.over && !done;
+  if (done) $('trot-line').textContent = 'the results are in.';
+  $('trot-go').textContent = done ? 'See the results' : s.open ? 'Put your name down' : 'Start list';
+  $('trot-go').href = done ? '/results' : s.open ? '/enter' : '/start-list';
 }
-function drawResults({ results }) {
+function drawResults({ results, over }) {
   if (!$('results')) return;
+  if (over) $('results-note').textContent = 'There are no results up at the moment.';
   $('results').hidden = !results?.length;
   $('results-note').hidden = !!results?.length;
   $('results-rows').replaceChildren(...(results ?? []).map((r) => {
@@ -191,24 +211,25 @@ function drawResults({ results }) {
   }));
 }
 
-async function load(strict) {
+let spotsDrawn = '';
+async function load() {
   try {
-    const res = await fetch('/api/state');
-    if (!res.ok) throw new Error();
-    const s = await res.json();
+    const s = await ask('GET', '/api/state');
     ({ open, slowest } = s);
     if (form) {
       form.hidden = !s.open;
-      $('bib').hidden = !s.open && !$('bib').classList.contains('done');
+      $('bib').hidden = !s.open && !doneToken;
       $('closed').hidden = s.open;
-      if (!$('bib').classList.contains('done')) refresh();
+      if (!doneToken) refresh();
     }
     if (!playing) drawLanes();
     $('notice').textContent = s.notice;
     $('notice').hidden = !s.notice;
     if ($('countdown')) drawTuesday(s.tuesday);
     await loadMine();
-    if (s.meeting) for (const spot of document.querySelectorAll('[data-spot]')) {
+    const spots = `${s.meeting} ${s.mapUrl}`;
+    if (s.meeting && spots !== spotsDrawn) for (const spot of document.querySelectorAll('[data-spot]')) {
+      spotsDrawn = spots;
       spot.textContent = s.meeting;
       if (s.mapUrl) { const a = el('a', 'pin', 'Open the map'); a.href = s.mapUrl; a.rel = 'noopener'; spot.append(' ', a); }
     }
@@ -224,7 +245,7 @@ async function load(strict) {
     if (!$('list')) return;
     const n = s.starters.length;
     const vols = s.volunteers ? `, ${s.volunteers} helping out` : '';
-    $('count').textContent = n ? `${n} starting${vols}. ${s.open ? 'These are estimates. Final times go up here at 8:30am on the day.' : 'Names are closed and these times are final.'}` : `No starters yet${vols}. Yours could be the first name on the board.`;
+    $('count').textContent = n ? `${n} starting${vols}. ${s.open ? 'These are estimates. Final times go up here at 8:30am on the day.' : 'Names are closed and these times are final.'}` : `No starters yet${vols}. ${s.open ? 'Yours could be the first name on the board.' : 'Names are closed.'}`;
     const groups = new Map();
     for (const p of s.starters) groups.set(p.start, [...(groups.get(p.start) ?? []), p]);
     $('list').replaceChildren(...[...groups].map(([time, people]) => {
@@ -232,50 +253,67 @@ async function load(strict) {
       li.append(el('span', 'gun', time), el('span', 'names', people.map((p) => p.name + (p.role === 'Walker' ? ' (walking)' : '')).join(', ')));
       return li;
     }));
-  } catch (err) {
-    if (strict) throw err;
-    if ($('count')) $('count').textContent = 'The start list didn’t load. Refresh the page to try again.';
+  } catch {
+    if ($('count') && !$('list').children.length) $('count').textContent = 'The start list didn’t load. Refresh the page to try again.';
   }
 }
 
 calc?.addEventListener('input', drawLanes);
 calc?.addEventListener('submit', (ev) => ev.preventDefault());
 form?.addEventListener('input', refresh);
+// Minutes and seconds are two small boxes. Typing or pasting 28:30, 28.30 or 2830 into the first fills both.
+for (const f of [calc, form]) f?.min.addEventListener('input', () => {
+  const v = f.min.value.trim();
+  const m = /^(\d{1,2})[:.,\s](\d{0,2})$/.exec(v) ?? /^(\d{2})(\d{1,2})$/.exec(v);
+  if (!m) return;
+  f.min.value = m[1];
+  if (m[2]) f.sec.value = m[2];
+  f.sec.focus();
+});
+let attempt = null;
+const button = form?.querySelector('[type=submit]');
 form?.addEventListener('submit', async (ev) => {
   ev.preventDefault();
+  if (button.disabled) return;
   const role = form.role.value;
-  const t = fiveK();
+  const t = role === 'Volunteer' ? null : fiveK();
+  const stopAt = (field, text) => { $('error').textContent = text; field.focus(); };
   $('error').textContent = '';
-  if (role !== 'Volunteer' && !t) {
-    $('error').textContent = `Enter a 5km time between ${minSec(RACE.min5k)} and ${minSec(RACE.max5k)}, for example 28 min 30 sec.`;
-    form.min.focus();
-    return;
-  }
-  if (!form.agree.checked) {
-    $('error').textContent = 'Tick the box to say you’re responsible for yourself.';
-    form.agree.focus();
-    return;
-  }
-  const btn = form.querySelector('button');
-  btn.disabled = true;
+  if (!form.first.value.trim()) return stopAt(form.first, 'Enter a first name.');
+  if (!form.last.value.trim()) return stopAt(form.last, 'Enter a surname, or just an initial.');
+  if (role !== 'Volunteer' && !t) return stopAt(form.min, `Enter a 5km time between ${minSec(RACE.min5k)} and ${minSec(RACE.max5k)}, for example 28 min 30 sec.`);
+  if (!form.agree.checked) return stopAt(form.agree, 'Tick the box to say you’re responsible for yourself.');
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Sending…';
+  // This phone makes the entry's private key and keeps it first. If the reply is lost, sending again finds the same entry.
+  const who = JSON.stringify([form.first.value.trim(), form.last.value.trim()]);
+  if (attempt?.who !== who) attempt = { who, token: randomHex(16) };
+  const { token } = attempt;
+  save([...saved(), token]);
   try {
-    const out = await post('/api/enter', { role, first: form.first.value, last: form.last.value, email: form.email.value, plans: form.plans.value, website: form.website.value, agree: form.agree.checked, fiveK: t });
-    save([...saved(), out.token]);
+    const out = await ask('POST', '/api/enter', { token, role, first: form.first.value, last: form.last.value, email: form.email.value, plans: form.plans.value, website: form.website.value, agree: form.agree.checked, fiveK: t });
+    attempt = null;
     form.reset();
     refresh();
+    doneToken = token;
     $('bib').classList.add('done');
     $('bib-link').hidden = false;
     $('bib-top').textContent = `You’re in, ${out.first}`;
-    $('bib-time').textContent = out.start ?? 'Thanks';
-    $('bib-note').textContent = out.start ? 'That’s your estimated start. It can move until names close at 8:30am on the day, so check the start list then. Be there by 8:45am, whatever your start time.' : 'We’ll see you on Sunday 3 January. Be there by 8:45am.';
+    drawDone(out);
     $('bib').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     load();
   } catch (err) {
-    $('error').textContent = problem(err);
+    $('error').textContent = err.lost ? 'No connection, so we can’t tell if that went through. Tap the button again. It won’t put you down twice.' : err.message;
+    if (err.lost) attempt.lost = true;
+    else if (!attempt.lost) save(saved().filter((x) => x !== token));
+    load();
   } finally {
-    btn.disabled = false;
+    button.disabled = false;
+    button.textContent = label;
   }
 });
+if (button) { button.disabled = false; button.textContent = 'Put my name down'; }
 
 if ($('countdown')) setInterval(tick, 1000);
 

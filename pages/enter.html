@@ -1,11 +1,12 @@
 <div class="page-head"><div class="wrap">
   <h1>Put your name down</h1>
-  <p class="lead">For the Pelican Trot, Sunday 3 January 2027, first start 9:00am. It’s free. Add your 5km time and see your estimated start straight away. Names close at 8:30am on the day. Be there by 8:45am and stay for coffee and breakfast after, or a swim if it’s hot.</p>
+  <p class="lead">For the Pelican Trot, Sunday 3 January 2027, first start 9:00am. It’s free. Add your 5km time and see your estimated start straight away. Names close at 8:30am on the day. Meet at the Patterson River boat ramp, Carrum, by 8:45am and stay for coffee and breakfast after, or a swim if it’s hot.</p>
 </div></div>
 <section class="wrap enter-grid">
   <div>
         <p id="closed" hidden>Names are closed and start times are final. Have a word with one of us if you still want to run.</p>
-        <form id="form" novalidate>
+        <noscript><p class="error">This form needs JavaScript. Turn it on, or tell one of us your name and 5km time.</p></noscript>
+        <form id="form" method="post" novalidate>
           <fieldset class="roles"><legend>I’m</legend>
             <label><input type="radio" name="role" value="Runner" checked><span>Running</span></label>
             <label><input type="radio" name="role" value="Walker"><span>Walking</span></label>
@@ -17,10 +18,10 @@
           </div>
           <fieldset id="time"><legend>Current 5km time</legend>
             <div class="time">
-              <label><input name="min" inputmode="numeric" maxlength="2" placeholder="30"><span>min</span></label>
+              <label><input name="min" inputmode="numeric" maxlength="7" placeholder="30"><span>min</span></label>
               <label><input name="sec" inputmode="numeric" maxlength="2" placeholder="00"><span>sec</span></label>
             </div>
-            <p class="hint">What you’d run today, not your best ever. A guess is fine.</p>
+            <p class="hint">What you’d run or walk today, not your best ever. A guess is fine.</p>
           </fieldset>
           <label>Email (optional)<input name="email" type="email" autocomplete="email" maxlength="120"></label>
           <label>After the run (optional)
@@ -29,7 +30,7 @@
           <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
           <label class="agree"><input type="checkbox" name="agree" required><span>I know this is a casual run with friends, and I’m responsible for myself.</span></label>
           <p class="error" id="error" role="alert"></p>
-          <button class="btn" type="submit">Put my name down</button>
+          <button class="btn" type="submit" disabled>One moment…</button>
           <p class="hint">Your first name, surname initial and start time go on the public start list, and your finish time goes on the results page. Final times go up there when names close at 8:30am on the day. Your email isn’t shown to anyone else, only to those of us putting the Trot together.</p>
         </form>
   </div>

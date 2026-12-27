@@ -1,22 +1,36 @@
 import { minSec, clock } from './handicap.js';
+import { ask } from './net.js';
 const $ = (id) => document.getElementById(id);
 let editing = null;
 
-async function call(method, path, body) {
-  const res = await fetch('/api' + path, { method, ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
-  const out = await res.json();
-  if (!res.ok) throw Object.assign(new Error(out.error), { status: res.status });
-  return out;
+const call = (method, path, body) => ask(method, '/api' + path, body);
+function say(text, good) {
+  $('msg').textContent = text;
+  $('msg').classList.toggle('good', !!good);
+  if (text) $('msg').scrollIntoView({ block: 'center' });
 }
+// One thing at a time, so a double tap can't save twice.
+let busy = false;
 const guard = (fn) => async (ev) => {
   ev?.preventDefault();
-  $('msg').textContent = '';
-  $('msg').classList.remove('good');
+  if (busy) return;
+  busy = true;
+  say('');
   try { await fn(ev); } catch (e) {
-    $('msg').textContent = e instanceof TypeError ? 'No connection. Nothing was saved.' : e.message;
+    say(e.lost ? 'No connection, so we can’t tell if that saved. Refresh to check, then try again.' : e.message ?? 'Something went wrong. Refresh and try again.');
     if (e.status === 401) signedOut();
   }
+  busy = false;
 };
+// Only what was changed gets sent, so two of us can work on this page at once.
+const boxes = (form) => [...form.elements].filter((i) => i.name);
+const start = (i, v) => {
+  if (i.type === 'checkbox') i.checked = i.defaultChecked = !!v;
+  else if (i.tagName === 'SELECT') { for (const o of i.options) o.defaultSelected = o.value === v; i.value = v; }
+  else i.value = i.defaultValue = v;
+};
+const changed = (i) => (i.type === 'checkbox' ? i.checked !== i.defaultChecked : i.tagName === 'SELECT' ? !i.selectedOptions[0]?.defaultSelected : i.value !== i.defaultValue);
+const changes = (form) => Object.fromEntries(boxes(form).filter(changed).map((i) => [i.name, i.type === 'checkbox' ? i.checked : i.value]));
 function signedOut() { $('login').hidden = false; $('panel').hidden = true; $('logout').hidden = true; }
 
 function openEdit(e) {
@@ -24,18 +38,17 @@ function openEdit(e) {
   const f = $('edit');
   f.reset();
   $('edit-h').textContent = e ? `Edit ${e.first} ${e.last}` : 'Add an entry';
-  if (e) {
-    for (const k of ['first', 'last', 'email', 'role', 'plans']) f[k].value = e[k];
-    f.time.value = e.fiveK == null ? '' : minSec(e.fiveK);
-    f.withdrawn.checked = !!e.withdrawn;
-  }
+  const was = e ?? { first: '', last: '', email: '', role: 'Runner', plans: '' };
+  for (const k of ['first', 'last', 'email', 'role', 'plans']) start(f[k], was[k]);
+  start(f.time, was.fiveK == null ? '' : minSec(was.fiveK));
+  start(f.withdrawn, was.withdrawn);
   f.withdrawn.parentElement.hidden = !e;
   f.hidden = false;
   f.first.focus();
 }
 
 async function load() {
-  const { settings, entries, open, live: scanned } = await call('GET', '/organiser');
+  const { settings, entries, open, ended, live: scanned } = await call('GET', '/organiser');
   $('login').hidden = true; $('panel').hidden = false; $('logout').hidden = false;
   $('start-h').textContent = open ? 'Est. start' : 'Final start';
   const live = entries.filter((e) => !e.withdrawn);
@@ -62,38 +75,48 @@ async function load() {
     label.append(`${e.first} ${e.last}, started ${e.start}`, input);
     return label;
   }));
-  if (!Object.keys(typed).length) $('finishes').publish.checked = settings.results === '1' || scanned;
+  const show = $('finishes').publish;
+  if (!changed(show)) start(show, settings.results === '1' || (scanned && settings.results !== 'hide'));
   const f = $('settings');
-  f.contactEmail.value = settings.contactEmail; f.notice.value = settings.notice; f.meeting.value = settings.meeting; f.mapUrl.value = settings.mapUrl; f.facebookUrl.value = settings.facebookUrl; f.chatUrl.value = settings.chatUrl; f.open.checked = settings.open === '1';
+  for (const i of boxes(f)) if (!changed(i)) start(i, i.name === 'open' ? open : settings[i.name]);
+  f.open.disabled = ended;
 }
 
 $('login').onsubmit = guard(async () => { await call('POST', '/login', { password: $('login').password.value }); $('login').reset(); await load(); });
-$('logout').onclick = guard(async () => { await call('POST', '/organiser/logout', {}); signedOut(); });
-$('print').onclick = () => print();
+$('logout').onclick = guard(async () => { await call('POST', '/organiser/logout', {}); try { localStorage.removeItem('line'); } catch { /* private browsing */ } signedOut(); });
+// Entries may have closed since this page was opened, so get the latest times first.
+$('print').onclick = guard(async () => { await load(); print(); });
+$('csv').onclick = guard(async () => { await call('GET', '/organiser'); location.href = '/api/organiser/entries.csv'; });
 $('add').onclick = () => openEdit(null);
 $('cancel').onclick = () => { $('edit').hidden = true; };
 $('edit').onsubmit = guard(async () => {
   const f = $('edit');
-  const t = /^(\d{1,2})(?::([0-5]\d))?$/.exec(f.time.value.trim());
-  const body = { first: f.first.value, last: f.last.value, email: f.email.value, role: f.role.value, plans: f.plans.value, withdrawn: f.withdrawn.checked, fiveK: t ? Number(t[1]) * 60 + Number(t[2] ?? 0) : null };
+  const { time, ...body } = editing ? changes(f) : { ...Object.fromEntries(boxes(f).map((i) => [i.name, i.value])), withdrawn: false };
+  if (time != null) {
+    const t = /^(\d{1,2})(?:[:.]([0-5]\d))?$/.exec(time.trim());
+    if (time.trim() && !t) throw new Error('Type the 5km time as minutes and seconds, like 28:30.');
+    body.fiveK = t ? Number(t[1]) * 60 + Number(t[2] ?? 0) : null;
+  }
   await call(editing ? 'PUT' : 'POST', '/organiser/entries' + (editing ? `/${editing}` : ''), body);
   f.hidden = true;
   await load();
+  say('Entry saved.', true);
 });
 $('settings').onsubmit = guard(async () => {
   const f = $('settings');
-  await call('POST', '/organiser/settings', { notice: f.notice.value, contactEmail: f.contactEmail.value, meeting: f.meeting.value, mapUrl: f.mapUrl.value, facebookUrl: f.facebookUrl.value, chatUrl: f.chatUrl.value, open: f.open.checked });
+  await call('POST', '/organiser/settings', changes(f));
+  for (const i of boxes(f)) start(i, i.type === 'checkbox' ? i.checked : i.value);
   await load();
-  $('msg').classList.add('good');
-  $('msg').textContent = 'Settings saved.';
+  say('Settings saved.', true);
 });
 $('finishes').onsubmit = guard(async () => {
   const f = $('finishes');
-  const inputs = [...$('finish-rows').querySelectorAll('input')];
-  await call('POST', '/organiser/results', { publish: f.publish.checked, finishes: Object.fromEntries(inputs.map((i) => [i.name, i.value])) });
+  const typed = [...$('finish-rows').querySelectorAll('input')].filter(changed);
+  const { shown } = await call('POST', '/organiser/results', { ...(changed(f.publish) && { publish: f.publish.checked }), finishes: Object.fromEntries(typed.map((i) => [i.name, i.value])) });
+  start(f.publish, shown);
   $('finish-rows').replaceChildren();
   await load();
-  $('msg').classList.add('good');
-  $('msg').textContent = f.publish.checked ? 'Results saved and live on the website.' : 'Results saved. They are not on the website yet.';
+  say(shown ? 'Results saved and live on the website.' : 'Results saved. They are not on the website yet. To show them, tick “Show results on the website” and save again.', true);
 });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('panel').hidden && !busy) load().catch(() => {}); });
 load().catch((e) => { signedOut(); if (e.status !== 401) $('msg').textContent = 'The start sheet didn’t load. Refresh to try again.'; });

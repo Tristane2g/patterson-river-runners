@@ -15,8 +15,10 @@
   </form>
   <p class="error" id="msg" role="alert"></p>
   <div id="panel" hidden>
+    <p class="notice-soft" id="over" hidden>The Trot is over, so taps don’t count now.</p>
     <p class="notice-soft" id="practice" hidden>Practice. Real times start counting at 8:30am on Sunday 3 January. <button class="link" id="clear">Clear the practice</button></p>
     <button id="tap"><b>Finished</b><span id="next">Hand over card 1</span></button>
+    <div id="under"></div>
     <p class="line-tools"><button class="link" id="undo">Undo last tap</button><span id="early"></span></p>
     <ol id="taps"></ol>
     <p><button class="link" id="all" hidden></button></p>
