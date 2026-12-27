@@ -24,6 +24,7 @@ test('tap, card, scan', async (t) => {
   cookie = (await call('POST', '/api/login', { password: 'pw' })).headers.get('set-cookie').split(';')[0];
   const { codes } = (await call('GET', '/api/organiser/cards')).json;
   assert.equal(new Set(codes).size, 300);
+  assert.ok(!(await (await fetch(`http://127.0.0.1:${app.address().port}/finish-cards`)).text()).includes(codes[0]));
   assert.ok(!JSON.stringify((await call('GET', '/api/organiser')).json).includes('ecret'));
   const tap = (key, when) => ({ op: 'add', key: key.padEnd(10, '0'), at: when });
   const send = async (...ops) => (await call('POST', '/api/organiser/line', { ops })).json;

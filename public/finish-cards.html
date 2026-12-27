@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Finish cards | Pelican Trot</title>
+<link rel="icon" href="/pelican-icon.png"><link rel="stylesheet" href="/style.css">
+</head>
+<body class="org cards-page">
+<main class="wrap np">
+  <p><a href="/organiser">Back</a></p>
+  <h1>Finish cards</h1>
+  <form id="login" hidden>
+    <label>Organiser password<input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="btn">Sign in</button>
+  </form>
+  <p class="error" id="msg" role="alert"></p>
+  <form id="pick" hidden>
+    <div class="pair"><label>From card<input type="number" name="from" min="1" max="300" value="1" required></label><label>To card<input type="number" name="to" min="1" max="300" value="100" required></label></div>
+    <button class="btn">Print</button>
+    <p class="hint" id="pages"></p>
+    <p class="hint">Print cards 1 to 8 first and scan one. Use A4, 100% size and no margins. Black and white is fine. Cut along the dashed lines and keep them in number order. Cards you’ve already printed still work.</p>
+  </form>
+</main>
+<div id="sheets"></div>
+<script src="/qrcode.js"></script>
+<script type="module" src="/finish-cards.js"></script>
+</body>
+</html>
