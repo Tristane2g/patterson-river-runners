@@ -7,6 +7,8 @@ const $ = (id) => document.getElementById(id);
 const last = recall('line', null);
 let state = last?.state ?? { rows: [], names: [], early: [] };
 let ready = !!last;
+const phone = recall('phone', null) ?? randomHex(16);
+remember('phone', phone);
 startFrom(last?.offset);
 
 // Each unsent tap has its own spot, so a second tab can't wipe the first one's.
@@ -39,7 +41,7 @@ function rows() {
 }
 function push(op) { queue.push(op); remember(stored(op), op); asking = null; draw(); send(); }
 const add = (at) => push({ op: 'add', key: randomHex(12), at: Math.round(at) });
-function took(next) { state = next; ready = true; remember('line', { state, offset: offsetNow() }); }
+function took(next) { state = { second: state.second, ...next }; ready = true; remember('line', { state, offset: offsetNow() }); }
 
 function show(signedIn) {
   // Once it's up the button never goes away or moves: anyone can keep tapping while someone signs in below it.
@@ -54,7 +56,7 @@ async function send() {
     try {
       do {
         const batch = queue.slice(0, 50);
-        took(await call(batch.length ? 'POST' : 'GET', '/organiser/line', batch.length ? { ops: batch } : undefined));
+        took(await call(batch.length ? 'POST' : 'GET', `/organiser/line?phone=${phone}`, batch.length ? { ops: batch } : undefined));
         queue = queue.slice(batch.length);
         for (const o of batch) try { localStorage.removeItem(stored(o)); } catch { /* private browsing */ }
       } while (queue.length);
@@ -82,6 +84,7 @@ function draw() {
   $('next').textContent = `Hand over card ${list.length + 1}`;
   $('undo').disabled = !list.length;
   $('practice').hidden = now() >= CLOSES_AT;
+  $('second').hidden = !state.second;
   $('over').hidden = now() < TROT_OVER;
   $('tap').disabled = now() >= TROT_OVER;
   $('early').textContent = state.early.length ? `Scanned but not tapped yet: ${state.early.map((e) => `card ${e.card} ${e.name}`).join(', ')}` : '';

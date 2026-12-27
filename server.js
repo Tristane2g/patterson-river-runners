@@ -14,6 +14,12 @@ const ROLES = ['Runner', 'Walker', 'Volunteer'];
 const PLANS = ['', 'Coffee/Food', 'Heading off'];
 const SESSION_MS = 12 * 3600 * 1000;
 
+// Photos that also come in smaller sizes, so phones on slow signal don't fetch the big one.
+const SMALLER = ['big-pelican', 'coffee', 'early', 'group', 'medals', 'path', 'river', 'shirts', 'waiting'].map((n) => `photo-${n}`).concat('river-pelican');
+const WIDTHS = [480, 800, 1400];
+const smaller = (html) => html.replace(/<img ([^>]*)src="\/([a-z-]+)\.jpg"[^>]*>/g, (img, _, name) => (SMALLER.includes(name)
+  ? `<picture><source type="image/webp" srcset="${WIDTHS.map((w) => `/${name}-${w}.webp ${w}w`).join(', ')}" sizes="(max-width: 760px) ${img.includes('class="photo"') || name === 'river-pelican' ? 65 : 35}vw, 50vw">${img}</picture>` : img));
+
 const STATIC = {
   '/organiser': ['organiser.html', 'text/html; charset=utf-8'],
   '/finish-line': ['finish-line.html', 'text/html; charset=utf-8'],
@@ -26,6 +32,8 @@ const STATIC = {
   '/handicap.js': ['handicap.js', 'text/javascript; charset=utf-8'],
   '/archivo.woff2': ['archivo.woff2', 'font/woff2'],
   ...Object.fromEntries(['group', 'medals', 'river', 'singlets', 'early', 'shirts', 'path', 'coffee', 'big-pelican', 'waiting'].map((n) => [`/photo-${n}.jpg`, [`photo-${n}.jpg`, 'image/jpeg']])),
+  ...Object.fromEntries(SMALLER.flatMap((n) => WIDTHS.map((w) => [`/${n}-${w}.webp`, [`${n}-${w}.webp`, 'image/webp']]))),
+  '/runners-logo.webp': ['runners-logo.webp', 'image/webp'],
   '/runners-logo.png': ['runners-logo.png', 'image/png'],
   '/pin.svg': ['pin.svg', 'image/svg+xml'],
   '/pelican-icon.png': ['pelican-icon.png', 'image/png'],
@@ -59,7 +67,7 @@ const PAGES = Object.fromEntries([
   .replace('{{share}}', ['home', 'tuesday-run'].includes(file) ? 'share-river' : 'share-trot')
   .replace('{{path}}', url)
   .replace(`<a href="${url}">`, `<a href="${url}" aria-current="page">`)
-  .replace('{{body}}', () => readFileSync(path.join(ROOT, `pages/${file}.html`), 'utf8'))]));
+  .replace('{{body}}', () => smaller(readFileSync(path.join(ROOT, `pages/${file}.html`), 'utf8')))]));
 const FILES = Object.fromEntries([
   ...Object.entries(STATIC).map(([url, [file, type]]) => [url, pack(type, readFileSync(path.join(ROOT, 'public', file)))]),
   ...Object.entries(PAGES).map(([url, html]) => [url, pack('text/html; charset=utf-8', Buffer.from(html))]),
@@ -76,6 +84,17 @@ const digest = (s) => createHash('sha256').update(String(s)).digest();
 const same = (a, b) => timingSafeEqual(digest(a), digest(b));
 
 const shortName = (e) => `${e.first} ${[...e.last][0].toUpperCase()}.`;
+// Sam Lee and Sam Long would both be "Sam L.", so they show as "Sam Le." and "Sam Lo."
+const plain = (s) => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function publicName(e, alike) {
+  const twins = alike.filter((x) => x.id !== e.id).map((x) => [...x.last]);
+  if (!twins.length) return shortName(e);
+  const last = [...e.last];
+  const start = (letters, n) => plain(letters.slice(0, n).join(''));
+  let n = 2;
+  while (n < last.length && twins.some((t) => start(t, n) === start(last, n))) n++;
+  return `${e.first} ${last[0].toUpperCase()}${last.slice(1, n).join('').trimEnd()}${n < last.length ? '.' : ''}`;
+}
 
 export function parseEntry(b) {
   const first = tidy(b.first, 40);
@@ -159,7 +178,11 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
   // Slowest first is start order; volunteers go last.
   const allEntries = () => {
     const slow = slowest();
-    return db.prepare('SELECT * FROM entries ORDER BY withdrawn, fiveK IS NULL, fiveK DESC, first, last').all().map(({ token, ...e }) => withStart(e, slow));
+    const all = db.prepare('SELECT * FROM entries ORDER BY withdrawn, fiveK IS NULL, fiveK DESC, first, last').all().map(({ token, ...e }) => withStart(e, slow));
+    const alike = new Map();
+    const key = (e) => plain(shortName(e));
+    for (const e of all) if (!e.withdrawn && e.fiveK != null) alike.set(key(e), [...(alike.get(key(e)) ?? []), e]);
+    return all.map((e) => ({ ...e, name: publicName(e, alike.get(key(e)) ?? []) }));
   };
 
   const assertNew = (e, exceptId = 0) => {
@@ -173,6 +196,16 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
     db.prepare('INSERT INTO entries (created, first, last, email, role, plans, fiveK, token) VALUES (?,?,?,?,?,?,?,?)')
       .run(new Date().toISOString(), e.first, e.last, e.email, e.role, e.plans, e.fiveK, token);
     return token;
+  };
+
+  // Only one phone should tap at the finish, so any other phone with that page open gets a warning.
+  let tapper = { phone: null, seen: 0 };
+  const secondPhone = (url) => {
+    const phone = url.searchParams.get('phone');
+    if (!phone) return false;
+    if (phone !== tapper.phone && Date.now() - tapper.seen < 15_000) return true;
+    tapper = { phone, seen: Date.now() };
+    return false;
   };
 
   const sessions = new Map();
@@ -208,7 +241,7 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
     throw new Bad('Could not read that.');
   };
 
-  const line = createLine({ db, now, Bad, entries: allEntries, slowest, shortName });
+  const line = createLine({ db, now, Bad, entries: allEntries, slowest });
   const results = () => {
     const slow = slowest();
     return line.finishers(1).map(({ place, who, finish }) => ({
@@ -228,7 +261,7 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
       notice: s.notice, tuesday: nextRun(),
       volunteers: active.filter((e) => e.role === 'Volunteer').length,
       starters: active.filter((e) => e.fiveK != null)
-        .map((e) => ({ name: shortName(e), role: e.role, start: e.start, ...(isOpen() && { final: clock(startSeconds(e.fiveK, slow)) }) })),
+        .map((e) => ({ name: e.name, role: e.role, start: e.start, ...(isOpen() && { final: clock(startSeconds(e.fiveK, slow)) }) })),
     };
   };
 
@@ -259,10 +292,11 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
       const { tokens } = await readJson(req);
       if (!Array.isArray(tokens)) throw new Bad('Could not read that.');
       const slow = slowest();
+      const names = new Map(allEntries().map((e) => [e.id, e.name]));
       const find = (sql, ...args) => tokens.slice(0, 50).flatMap((t) => (typeof t === 'string' ? db.prepare(sql).all(t, ...args).map((e) => ({ token: t, ...e })) : []));
       return {
-        trot: find('SELECT first, last, role, fiveK FROM entries WHERE token = ? AND withdrawn = 0')
-          .map((e) => ({ token: e.token, name: shortName(e), role: e.role, start: withStart(e, slow).start })),
+        trot: find('SELECT id, first, last, role, fiveK FROM entries WHERE token = ? AND withdrawn = 0')
+          .map((e) => ({ token: e.token, name: names.get(e.id), role: e.role, start: withStart(e, slow).start })),
       };
     }
     if (route === 'POST /api/withdraw') {
@@ -304,9 +338,9 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
       const tapped = new Map(line.finishers(1).filter((f) => f.who).map((f) => [f.who.id, clock(f.finish)]));
       return { settings: settings(), open: isOpen(), ended: now() >= CLOSES_AT, live: line.live(), entries: allEntries().map((e) => ({ ...e, tapped: tapped.get(e.id) ?? null })) };
     }
-    if (route === 'GET /api/organiser/line') return line.state();
+    if (route === 'GET /api/organiser/line') return { ...line.state(), second: secondPhone(url) };
     if (route === 'GET /api/organiser/cards') return { codes: line.codes() };
-    if (route === 'POST /api/organiser/line') { line.apply((await readJson(req)).ops); return line.state(); }
+    if (route === 'POST /api/organiser/line') { line.apply((await readJson(req)).ops); return { ...line.state(), second: secondPhone(url) }; }
     if (route === 'POST /api/organiser/line/name') { const b = await readJson(req); line.assign(b.card, b.id); return line.state(); }
     if (route === 'POST /api/organiser/line/clear') { line.clearPractice(); return line.state(); }
     if (route === 'POST /api/organiser/logout') { sessions.delete(token); return { ok: true, _cookie: 'sid=; Path=/; Max-Age=0' }; }

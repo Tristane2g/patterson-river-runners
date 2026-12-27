@@ -11,7 +11,7 @@ const PRETEND = ['Percy P.', 'Polly P.', 'Sandy G.', 'Gully S.', 'Bill D.', 'Mar
 // Seconds since midnight in Melbourne, which is 11 hours ahead of UTC all summer.
 export const secondsOfDay = (ms) => Math.floor(ms / 1000 + 11 * 3600) % 86400;
 
-export function createLine({ db, now, Bad, entries, slowest, shortName }) {
+export function createLine({ db, now, Bad, entries, slowest }) {
   db.exec(`CREATE TABLE IF NOT EXISTS crossings (key TEXT PRIMARY KEY, at INTEGER NOT NULL, race INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS cards (race INTEGER NOT NULL, card INTEGER NOT NULL, entry INTEGER NOT NULL, PRIMARY KEY (race, card), UNIQUE (race, entry));
     CREATE TABLE IF NOT EXISTS card_secret (value TEXT NOT NULL);`);
@@ -33,23 +33,14 @@ export function createLine({ db, now, Bad, entries, slowest, shortName }) {
   const crossings = (race) => db.prepare('SELECT key, at, blank FROM crossings WHERE race = ? ORDER BY at, rowid').all(race)
     .map((c, i) => ({ ...c, card: i + 1, finish: secondsOfDay(c.at) }));
   const claims = (race) => new Map(db.prepare('SELECT card, entry FROM cards WHERE race = ?').all(race).map((r) => [r.card, r.entry]));
-  // Two Sam J.s with the same start? Show a little more of the surname to the people picking a name.
-  const tellApart = (p, all) => {
-    const twins = all.filter((x) => x.id !== p.id && x.name === p.name && x.start === p.start);
-    if (!twins.length) return p.name;
-    const last = [...p.last];
-    let n = 2;
-    while (n < last.length && twins.some((x) => [...x.last].slice(0, n).join('').toLowerCase() === last.slice(0, n).join('').toLowerCase())) n++;
-    return `${p.name.slice(0, p.name.lastIndexOf(' '))} ${last.slice(0, n).join('')}`;
-  };
   const people = (race) => [
-    ...entries().filter((e) => !e.withdrawn && e.fiveK != null).map((e) => ({ id: e.id, name: shortName(e), start: e.start, fiveK: e.fiveK, role: e.role, typed: e.finish, last: e.last }))
-      .map((p, _, all) => ({ ...p, label: tellApart(p, all) })).sort((a, b) => a.label.localeCompare(b.label)),
+    ...entries().filter((e) => !e.withdrawn && e.fiveK != null).map((e) => ({ id: e.id, name: e.name, start: e.start, fiveK: e.fiveK, role: e.role, typed: e.finish }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
     ...(race ? [] : PRETEND),
   ];
   const unclaimed = (race) => {
     const used = new Set(claims(race).values());
-    return people(race).filter((p) => !used.has(p.id)).map(({ id, label, name, start }) => ({ id, name: label ?? name, start }));
+    return people(race).filter((p) => !used.has(p.id)).map(({ id, name, start }) => ({ id, name, start }));
   };
 
   // Every finisher in order. A time typed in by an organiser beats the tapped one.
@@ -112,7 +103,7 @@ export function createLine({ db, now, Bad, entries, slowest, shortName }) {
     state() {
       const race = phase();
       const claimed = claims(race);
-      const names = new Map(people(race).map((p) => [p.id, p.label ?? p.name]));
+      const names = new Map(people(race).map((p) => [p.id, p.name]));
       const rows = crossings(race).map(({ key, at, card, finish, blank }) => ({ key, at, card, blank: !!blank, finish: clock(finish), id: claimed.get(card) ?? null, name: names.get(claimed.get(card)) ?? null }));
       return { now: now(), practice: !race, over: now() >= TROT_OVER, rows, names: unclaimed(race), early: [...claimed].filter(([c]) => c > rows.length).map(([card, id]) => ({ card, name: names.get(id) ?? '' })) };
     },

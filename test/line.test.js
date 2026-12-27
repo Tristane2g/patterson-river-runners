@@ -170,3 +170,33 @@ test('race-day slips can’t spoil the results', async (t) => {
   assert.equal((await fetch(`${url}/Enter/`, { redirect: 'manual' })).headers.get('location'), '/enter');
   assert.equal((await fetch(`${url}/nope`)).status, 404);
 });
+
+test('same names are told apart, and only one phone taps', async (t) => {
+  const app = createApp({ dbPath: ':memory:', password: 'pw', now: () => Date.parse('2026-12-29T07:00:00+11:00') }).listen(0);
+  t.after(() => { app.closeAllConnections(); app.close(); });
+  await once(app, 'listening');
+  const url = `http://127.0.0.1:${app.address().port}`;
+  let cookie = '';
+  const post = (p, body) => fetch(url + p, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const names = async () => (await (await fetch(`${url}/api/state`)).json()).starters.map((s) => s.name).sort();
+  const enter = async (first, last) => (await (await post('/api/enter', { first, last, email: '', role: 'Runner', fiveK: 1800, agree: true })).json()).token;
+  await enter('Sam', 'Lee');
+  assert.deepEqual(await names(), ['Sam L.']);
+  const long = await enter('Sam', 'Long');
+  const lowe = await enter('sam', 'Lowe');
+  await enter('Pat', 'Lee');
+  assert.deepEqual(await names(), ['Pat L.', 'Sam Le.', 'Sam Lon.', 'sam Low.']);
+  assert.equal((await (await post('/api/mine', { tokens: [long] })).json()).trot[0].name, 'Sam Lon.');
+  for (const token of [long, lowe]) await post('/api/withdraw', { token });
+  assert.deepEqual(await names(), ['Pat L.', 'Sam L.']);
+  await enter('Sam', 'Leeson');
+  assert.deepEqual(await names(), ['Pat L.', 'Sam Lee', 'Sam Lees.']);
+
+  cookie = (await post('/api/login', { password: 'pw' })).headers.get('set-cookie').split(';')[0];
+  const second = async (phone) => (await (await fetch(`${url}/api/organiser/line?phone=${phone}`, { headers: { cookie } })).json()).second;
+  assert.equal(await second('one'), false);
+  assert.equal(await second('two'), true);
+  assert.equal(await second('one'), false);
+  assert.ok((await (await fetch(`${url}/`)).text()).includes('/river-pelican-480.webp 480w'));
+  assert.equal((await fetch(`${url}/river-pelican-480.webp`)).headers.get('content-type'), 'image/webp');
+});
