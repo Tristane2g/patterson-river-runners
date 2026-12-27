@@ -50,6 +50,9 @@ async function send() {
   draw();
 }
 
+// A long list of cards, each with every name, is slow on a phone, so only the newest show until asked.
+const NEWEST = 12;
+let all = false;
 let drawn = '';
 function draw() {
   const list = rows();
@@ -57,11 +60,15 @@ function draw() {
   $('undo').disabled = !list.length;
   $('practice').hidden = !state.practice;
   $('early').textContent = state.early.length ? `Scanned but not tapped yet: ${state.early.map((e) => `card ${e.card} ${e.name}`).join(', ')}` : '';
-  const look = JSON.stringify([list, state.rows.map((r) => r.id), state.names]);
+  $('all').hidden = list.length <= NEWEST;
+  $('all').textContent = all ? 'Show the newest only' : `Show all ${list.length} cards`;
+  const look = JSON.stringify([all, list, state.rows.map((r) => r.id), state.names]);
   if (look === drawn || $('taps').contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
   drawn = look;
   const claimed = new Map(state.rows.map((r) => [r.card, r]));
-  $('taps').replaceChildren(...list.map((r, i) => {
+  const from = all ? 0 : Math.max(0, list.length - NEWEST);
+  $('taps').replaceChildren(...list.slice(from).map((r, at) => {
+    const i = from + at;
     const card = i + 1;
     const li = document.createElement('li');
     const who = document.createElement('select');
@@ -88,10 +95,14 @@ function draw() {
 
 $('tap').addEventListener('pointerdown', (ev) => {
   if (ev.button) return;
-  add(now());
+  all = false;
+  // When the finger landed, even if the phone was busy.
+  const late = performance.now() - ev.timeStamp;
+  add(now() - (late > 0 && late < 10_000 ? late : 0));
   navigator.vibrate?.(40);
 });
 $('tap').addEventListener('keydown', (ev) => { if (!ev.repeat && (ev.key === ' ' || ev.key === 'Enter')) { ev.preventDefault(); add(now()); } });
+$('all').onclick = () => { all = !all; draw(); };
 $('undo').onclick = () => { const last = rows().at(-1); if (last) push({ op: 'del', key: last.key }); };
 $('clear').onclick = async () => {
   if (!$('clear').dataset.sure) { $('clear').dataset.sure = '1'; $('clear').textContent = 'Tap again to clear it'; return; }

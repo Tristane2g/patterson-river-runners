@@ -225,7 +225,7 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
     if (route === 'GET /api/state') return publicState();
 
     if (route === 'POST /api/enter') {
-      limit(req, 'enter', 80, 10 * 60_000);
+      limit(req, 'enter', 400, 10 * 60_000);
       const body = await readJson(req);
       if (body.website) throw new Bad('Could not accept that entry.'); // hidden field only bots fill in
       if (!isOpen()) throw new Bad('Names are closed.', 403);
@@ -237,7 +237,7 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
 
     // The token from entering stays on that person's device and only opens their own entry.
     if (route === 'POST /api/mine') {
-      limit(req, 'mine', 300, 10 * 60_000);
+      limit(req, 'mine', 5000, 10 * 60_000);
       const { tokens } = await readJson(req);
       if (!Array.isArray(tokens)) throw new Bad('Could not read that.');
       const slow = slowest();
@@ -248,7 +248,7 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
       };
     }
     if (route === 'POST /api/withdraw') {
-      limit(req, 'withdraw', 30, 10 * 60_000);
+      limit(req, 'withdraw', 100, 10 * 60_000);
       const { token } = await readJson(req);
       if (typeof token !== 'string' || !/^[a-f0-9]{32}$/.test(token)) throw new Bad('Entry not found.', 404);
       if (!db.prepare('SELECT 1 FROM entries WHERE token = ? AND withdrawn = 0').get(token)) throw new Bad('Entry not found.', 404);
@@ -259,7 +259,7 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
     }
 
     if (route === 'POST /api/card' || route === 'POST /api/card/claim') {
-      limit(req, 'card', 400, 10 * 60_000);
+      limit(req, 'card', 5000, 10 * 60_000);
       const b = await readJson(req);
       const mine = entryIds(b.tokens);
       return route === 'POST /api/card' ? line.look(b.card, mine) : line.claim(b.card, b.id, mine);
