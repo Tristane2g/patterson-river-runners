@@ -35,7 +35,7 @@ function openEdit(e) {
 }
 
 async function load() {
-  const { settings, entries, open } = await call('GET', '/organiser');
+  const { settings, entries, open, live: scanned } = await call('GET', '/organiser');
   $('login').hidden = true; $('panel').hidden = false; $('logout').hidden = false;
   $('start-h').textContent = open ? 'Est. start' : 'Final start';
   const live = entries.filter((e) => !e.withdrawn);
@@ -58,11 +58,11 @@ async function load() {
     const label = document.createElement('label');
     const input = document.createElement('input');
     const time = e.finish == null ? '' : clock(e.finish);
-    input.name = e.id; input.defaultValue = time; input.value = typed[e.id] ?? time; input.placeholder = '9:57:12'; input.autocomplete = 'off';
+    input.name = e.id; input.defaultValue = time; input.value = typed[e.id] ?? time; input.placeholder = e.tapped ?? '9:57:12'; input.autocomplete = 'off';
     label.append(`${e.first} ${e.last}, started ${e.start}`, input);
     return label;
   }));
-  if (!Object.keys(typed).length) $('finishes').publish.checked = settings.results === '1';
+  if (!Object.keys(typed).length) $('finishes').publish.checked = settings.results === '1' || scanned;
   const f = $('settings');
   f.contactEmail.value = settings.contactEmail; f.notice.value = settings.notice; f.meeting.value = settings.meeting; f.mapUrl.value = settings.mapUrl; f.facebookUrl.value = settings.facebookUrl; f.chatUrl.value = settings.chatUrl; f.open.checked = settings.open === '1';
 }

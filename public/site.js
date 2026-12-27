@@ -186,7 +186,7 @@ function drawResults({ results }) {
   $('results-note').hidden = !!results?.length;
   $('results-rows').replaceChildren(...(results ?? []).map((r) => {
     const tr = el('tr');
-    tr.append(...[r.place, r.name + (r.role === 'Walker' ? ' (walking)' : ''), r.finish, r.time].map((v) => el('td', '', String(v))));
+    tr.append(...[r.place, r.name ? r.name + (r.role === 'Walker' ? ' (walking)' : '') : 'No name yet', r.finish, r.time ?? ''].map((v) => el('td', '', String(v))));
     return tr;
   }));
 }

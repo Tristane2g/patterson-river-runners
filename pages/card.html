@@ -1,0 +1,20 @@
+<section class="wrap card-page">
+  <div class="bib">
+    <p id="card-top">Card</p>
+    <h1 class="bib-time" id="card-place">…</h1>
+    <p id="card-time">One moment</p>
+  </div>
+  <div>
+    <p class="notice-soft" id="card-practice" hidden>Practice only. Nothing here counts until 8:30am on Sunday 3 January.</p>
+    <p class="error" id="card-error" role="alert"></p>
+    <div id="card-you" hidden><h2 id="card-you-h"></h2><p class="actions"><button class="btn" id="card-yes">Yes, that’s me</button><button class="link" id="card-no">No, show the list</button></p></div>
+    <div id="card-pick" hidden>
+      <h2>Tap your name</h2>
+      <label>Search<input id="card-search" autocomplete="off" placeholder="First name"></label>
+      <div id="card-names"></div>
+      <p class="hint">Can’t see your name? Tell one of us your card number.</p>
+    </div>
+    <div id="card-done" hidden><h2 id="card-done-h"></h2><p class="actions"><a class="btn" href="/results">See the results</a><button class="link" id="card-wrong">That’s not me</button></p></div>
+  </div>
+</section>
+<script type="module" src="/card.js"></script>

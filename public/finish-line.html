@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Finish line | Pelican Trot</title>
+<link rel="icon" href="/pelican-icon.png"><link rel="stylesheet" href="/style.css">
+</head>
+<body class="org">
+<main class="wrap line-page">
+  <p class="line-top"><a href="/organiser">Back</a><strong id="clock">0:00:00</strong><span id="signal" role="status"></span></p>
+  <form id="login" hidden>
+    <label>Organiser password<input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="btn">Sign in</button>
+  </form>
+  <p class="error" id="msg" role="alert"></p>
+  <div id="panel" hidden>
+    <p class="notice-soft" id="practice" hidden>Practice. Real times start counting at 8:30am on Sunday 3 January. <button class="link" id="clear">Clear the practice</button></p>
+    <button id="tap"><b>Finished</b><span id="next">Hand over card 1</span></button>
+    <p class="line-tools"><button class="link" id="undo">Undo last tap</button><span id="early"></span></p>
+    <ol id="taps"></ol>
+    <p class="hint">Tap once as each person crosses, on this phone only. Taps are kept on this phone if the signal drops, and sent when it’s back. Someone without a phone? Pick their name beside their card number.</p>
+  </div>
+</main>
+<script type="module" src="/finish-line.js"></script>
+</body>
+</html>

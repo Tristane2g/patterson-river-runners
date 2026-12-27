@@ -5,6 +5,7 @@ import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createLine } from './line.js';
 import { nextRun, trotIcs, tuesdayIcs } from './calendar.js';
 import { RACE, slowest5k, projectedSeconds, startSeconds, clock, minSec, CLOSES_AT, TROT_OVER } from './public/handicap.js';
 
@@ -15,6 +16,9 @@ const SESSION_MS = 12 * 3600 * 1000;
 
 const STATIC = {
   '/organiser': ['organiser.html', 'text/html; charset=utf-8'],
+  '/finish-line': ['finish-line.html', 'text/html; charset=utf-8'],
+  '/start-clock': ['start-clock.html', 'text/html; charset=utf-8'],
+  ...Object.fromEntries(['finish-line', 'start-clock', 'card', 'racetime'].map((n) => [`/${n}.js`, [`${n}.js`, 'text/javascript; charset=utf-8']])),
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/site.js': ['site.js', 'text/javascript; charset=utf-8'],
   '/organiser.js': ['organiser.js', 'text/javascript; charset=utf-8'],
@@ -43,6 +47,7 @@ const PAGES = Object.fromEntries([
   ['/pelican-trot', 'pelican-trot', 'Pelican Trot 2027 | Patterson River Runners', 'The Pelican Trot is a free, casual 5.8km handicap run with friends on Sunday 3 January 2027 at 9am. See how the start times work.'],
   ['/enter', 'enter', 'Put your name down | Pelican Trot', 'Put your name down for the Pelican Trot and get your estimated start time from your 5km time.'],
   ['/results', 'results', 'Pelican Trot results | Patterson River Runners', 'Results from the Pelican Trot on Sunday 3 January 2027.'],
+  ['/card', 'card', 'Your finish | Pelican Trot', 'Scan your finish card and pick your name.'],
   ['/start-list', 'start-list', 'Pelican Trot start list | Patterson River Runners', 'Who is running the Pelican Trot on Sunday 3 January 2027, and when they start.'],
 ].map(([url, file, title, description]) => [url, LAYOUT
   .replaceAll('{{title}}', title)
@@ -193,20 +198,21 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
     throw new Bad('Could not read that.');
   };
 
+  const line = createLine({ db, now, Bad, entries: allEntries, slowest, shortName });
   const results = () => {
-    const done = allEntries().filter((e) => !e.withdrawn && e.fiveK != null && e.finish != null).sort((a, b) => a.finish - b.finish);
     const slow = slowest();
-    return done.map((e) => ({
-      place: done.findIndex((x) => x.finish === e.finish) + 1, name: shortName(e), role: e.role,
-      finish: clock(e.finish), time: minSec(e.finish - startSeconds(e.fiveK, slow)),
+    return line.finishers(1).map(({ place, who, finish }) => ({
+      place, name: who?.name ?? null, role: who?.role ?? null, finish: clock(finish), time: who ? minSec(finish - startSeconds(who.fiveK, slow)) : null,
     }));
   };
+  const entryIds = (tokens) => (Array.isArray(tokens) ? tokens.slice(0, 20) : [])
+    .flatMap((t) => (typeof t === 'string' ? db.prepare('SELECT id FROM entries WHERE token = ?').all(t).map((e) => e.id) : []));
 
   const publicState = () => {
     const s = settings();
     const active = allEntries().filter((e) => !e.withdrawn);
     return {
-      open: isOpen(), over: now() >= TROT_OVER, results: s.results === '1' ? results() : null, contactEmail: s.contactEmail, slowest: slowest(), meeting: s.meeting, mapUrl: s.mapUrl, facebookUrl: s.facebookUrl, chatUrl: s.chatUrl,
+      now: now(), open: isOpen(), over: now() >= TROT_OVER, results: s.results === '1' || line.live() ? results() : null, contactEmail: s.contactEmail, slowest: slowest(), meeting: s.meeting, mapUrl: s.mapUrl, facebookUrl: s.facebookUrl, chatUrl: s.chatUrl,
       notice: s.notice, tuesday: nextRun(),
       volunteers: active.filter((e) => e.role === 'Volunteer').length,
       starters: active.filter((e) => e.fiveK != null)
@@ -219,7 +225,7 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
     if (route === 'GET /api/state') return publicState();
 
     if (route === 'POST /api/enter') {
-      limit(req, 'enter', 20, 10 * 60_000);
+      limit(req, 'enter', 80, 10 * 60_000);
       const body = await readJson(req);
       if (body.website) throw new Bad('Could not accept that entry.'); // hidden field only bots fill in
       if (!isOpen()) throw new Bad('Names are closed.', 403);
@@ -252,6 +258,13 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
       return { ok: true };
     }
 
+    if (route === 'POST /api/card' || route === 'POST /api/card/claim') {
+      limit(req, 'card', 400, 10 * 60_000);
+      const b = await readJson(req);
+      const mine = entryIds(b.tokens);
+      return route === 'POST /api/card' ? line.look(b.card, mine) : line.claim(b.card, b.id, mine);
+    }
+
     if (route === 'POST /api/login') {
       limit(req, 'login', 10, 15 * 60_000);
       const body = await readJson(req);
@@ -267,7 +280,15 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
     const token = signedIn(req);
     if (!token) throw new Bad('Sign in first.', 401);
 
-    if (route === 'GET /api/organiser') return { settings: settings(), open: isOpen(), entries: allEntries() };
+    if (route === 'GET /api/organiser') {
+      const tapped = new Map(line.finishers(1).filter((f) => f.who).map((f) => [f.who.id, clock(f.finish)]));
+      return { settings: settings(), open: isOpen(), live: line.live(), entries: allEntries().map((e) => ({ ...e, tapped: tapped.get(e.id) ?? null })) };
+    }
+    if (route === 'GET /api/organiser/line') return line.state();
+    if (route === 'GET /api/organiser/cards') return { codes: line.codes() };
+    if (route === 'POST /api/organiser/line') { line.apply((await readJson(req)).ops); return line.state(); }
+    if (route === 'POST /api/organiser/line/name') { const b = await readJson(req); line.assign(b.card, b.id); return line.state(); }
+    if (route === 'POST /api/organiser/line/clear') { line.clearPractice(); return line.state(); }
     if (route === 'POST /api/organiser/logout') { sessions.delete(token); return { ok: true, _cookie: 'sid=; Path=/; Max-Age=0' }; }
     if (route === 'POST /api/organiser/entries') { insert(parseEntry(await readJson(req))); return { ok: true }; }
     if (route === 'POST /api/organiser/settings') {
@@ -320,7 +341,8 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
     }
     if (route === 'GET /api/organiser/entries.csv') {
       const head = [isOpen() ? 'Estimated start' : 'Final start', 'First name', 'Surname', 'Taking part as', '5km time', 'Projected 5.8km', 'Email', 'After the run', 'Withdrawn', 'Entered', 'Finished'];
-      const rows = allEntries().map((e) => [e.start, e.first, e.last, e.role, e.fiveK == null ? '' : minSec(e.fiveK), e.projected, e.email, e.plans, e.withdrawn ? 'Yes' : '', e.created, e.finish == null ? '' : clock(e.finish)]);
+      const tapped = new Map(line.finishers(1).filter((f) => f.who).map((f) => [f.who.id, clock(f.finish)]));
+      const rows = allEntries().map((e) => [e.start, e.first, e.last, e.role, e.fiveK == null ? '' : minSec(e.fiveK), e.projected, e.email, e.plans, e.withdrawn ? 'Yes' : '', e.created, tapped.get(e.id) ?? (e.finish == null ? '' : clock(e.finish))]);
       return { _csv: '\ufeff' + [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n') };
     }
     throw new Bad('Not found.', 404);
@@ -350,7 +372,9 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
       if (get && home && host !== new URL(home).host) {
         return send(302, 'text/plain; charset=utf-8', 'Moved', { Location: new URL(home).origin + (Object.hasOwn(FILES, url.pathname) ? url.pathname : '/') });
       }
-      const file = get && Object.hasOwn(FILES, url.pathname) && FILES[url.pathname];
+      // Every finish card has its own address, and they all open the same page.
+      const page = /^\/c\/[a-z0-9-]{1,12}$/.test(url.pathname) ? '/card' : url.pathname;
+      const file = get && Object.hasOwn(FILES, page) && FILES[page];
       if (!file) return send(404, 'text/plain; charset=utf-8', 'Page not found');
       const headers = { 'Cache-Control': file.cache, ETag: file.etag, ...(file.gzip && { Vary: 'Accept-Encoding' }) };
       if (req.headers['if-none-match']?.includes(file.etag)) { res.writeHead(304, headers); return res.end(); }

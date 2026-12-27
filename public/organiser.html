@@ -16,7 +16,7 @@
   </form>
   <p class="error" id="msg" role="alert"></p>
   <div id="panel" hidden>
-    <p class="bar-actions"><strong id="total"></strong><a href="/api/organiser/entries.csv">Download spreadsheet</a><button class="link" id="print">Print start sheet</button><button class="link" id="add">Add an entry</button></p>
+    <p class="bar-actions"><a class="btn" href="/finish-line">Finish line</a><a class="btn" href="/start-clock">Start clock</a><strong id="total"></strong><a href="/api/organiser/entries.csv">Download spreadsheet</a><button class="link" id="print">Print start sheet</button><button class="link" id="add">Add an entry</button></p>
     <form id="edit" hidden>
       <h2 id="edit-h">Add an entry</h2>
       <div class="pair"><label>First name<input name="first" maxlength="40"></label><label>Surname<input name="last" maxlength="40"></label></div>
@@ -34,7 +34,7 @@
     <div class="scroll"><table><thead><tr><th id="start-h">Start</th><th>Name</th><th>As</th><th>5km</th><th>5.8km</th><th class="np">Email</th><th class="np">After</th><th class="np"></th></tr></thead><tbody id="rows"></tbody></table></div>
     <form id="finishes">
       <h2>Results</h2>
-      <p class="hint">After the run, type each finish as the time of day (9:57:12) or a stopwatch started at 9:00 (57:12). Leave no-shows blank and don’t withdraw them, because that can change everyone’s start time.</p>
+      <p class="hint">With finish cards, results fill in by themselves once people scan, and times already tapped show here in grey. Only type a time to correct one, or if you didn’t use the cards. Type each finish as the time of day (9:57:12) or a stopwatch started at 9:00 (57:12). Leave no-shows blank and don’t withdraw them, because that can change everyone’s start time.</p>
       <div id="finish-rows"></div>
       <label class="check"><input type="checkbox" name="publish"> Show results on the website</label>
       <button class="btn">Save results</button>
