@@ -1,5 +1,5 @@
 @font-face { font-family: Archivo; src: url(/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
-:root { --ink: #1d2050; --navy: #272b6a; --red: #d9003f; --bill: #ffa300; --sky: #e8edf7; --paper: #fff; --line: #c9cfe0; --muted: #53567a; }
+:root { --ink: #1d2050; --navy: #272b6a; --red: #d9003f; --green: #14743a; --bill: #ffa300; --sky: #e8edf7; --paper: #fff; --line: #c9cfe0; --muted: #53567a; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; }
@@ -73,7 +73,8 @@ form .btn { justify-self: start; }
 .bib #bib-link { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem 1.25rem; margin-top: 1.25rem; } aside .mine { margin-top: 1.25rem; }
 .bib p { margin-inline: auto; margin-bottom: 0; font-weight: 600; }
 .bib .bib-time { font-size: clamp(3rem, 6.4vw, 4.8rem); font-weight: 900; margin-block: .8rem 1rem; font-variant-numeric: tabular-nums; }
-.bib.done { background: var(--red); color: #fff; }
+.bib.done { background: var(--green); color: #fff; } .bib.done #bib-top { font-size: 1.7rem; font-weight: 800; line-height: 1.15; }
+.sent { color: var(--green); font-weight: 700; margin: 0; } .sent:empty { display: none; }
 
 .starters { list-style: none; padding: 0; margin: 1.5rem 0 0; }
 .starters li { display: grid; grid-template-columns: 7.5rem 1fr; padding-block: .8rem; border-top: 1px solid var(--line); }

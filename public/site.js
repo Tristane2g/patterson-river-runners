@@ -260,7 +260,7 @@ async function load() {
 
 calc?.addEventListener('input', drawLanes);
 calc?.addEventListener('submit', (ev) => ev.preventDefault());
-form?.addEventListener('input', refresh);
+form?.addEventListener('input', () => { $('sent').textContent = ''; refresh(); });
 // Minutes and seconds are two small boxes. Typing or pasting 28:30, 28.30 or 2830 into the first fills both.
 for (const f of [calc, form]) f?.min.addEventListener('input', () => {
   const v = f.min.value.trim();
@@ -278,7 +278,7 @@ form?.addEventListener('submit', async (ev) => {
   const role = form.role.value;
   const t = role === 'Volunteer' ? null : fiveK();
   const stopAt = (field, text) => { $('error').textContent = text; field.focus(); };
-  $('error').textContent = '';
+  $('error').textContent = $('sent').textContent = '';
   if (!form.first.value.trim()) return stopAt(form.first, 'Enter a first name.');
   if (!form.last.value.trim()) return stopAt(form.last, 'Enter a surname, or just an initial.');
   if (role !== 'Volunteer' && !t) return stopAt(form.min, `Enter a 5km time between ${minSec(RACE.min5k)} and ${minSec(RACE.max5k)}, for example 28 min 30 sec.`);
@@ -299,7 +299,8 @@ form?.addEventListener('submit', async (ev) => {
     doneToken = token;
     $('bib').classList.add('done');
     $('bib-link').hidden = false;
-    $('bib-top').textContent = `You’re in, ${out.first}`;
+    $('bib-top').textContent = `✓ You’re in, ${out.first}!`;
+    $('sent').textContent = `✓ Done. ${out.first} is on the list.`;
     drawDone(out);
     $('bib').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     load();
