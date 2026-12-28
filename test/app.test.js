@@ -38,6 +38,7 @@ test('entries, privacy and organiser access', async (t) => {
   assert.equal((await call('POST', '/api/enter', { ...a, first: 'Vol', role: 'Volunteer', fiveK: null })).status, 200);
 
   const pub = await call('GET', '/api/state');
+  assert.deepEqual(JSON.parse(pub.text).helpers, ['Vol R.']);
   assert.ok(!pub.text.includes('example.com') && !pub.text.includes('Runner","last') && pub.text.includes('=Test R.'));
 
   for (const [m, p] of [['GET', ''], ['GET', '/entries.csv'], ['POST', '/entries'], ['PUT', '/entries/1'], ['POST', '/settings']]) {

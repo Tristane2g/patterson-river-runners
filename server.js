@@ -183,7 +183,7 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
     const all = db.prepare('SELECT * FROM entries ORDER BY withdrawn, fiveK IS NULL, fiveK DESC, first, last').all().map(({ token, ...e }) => withStart(e, slow));
     const alike = new Map();
     const key = (e) => plain(shortName(e));
-    for (const e of all) if (!e.withdrawn && e.fiveK != null) alike.set(key(e), [...(alike.get(key(e)) ?? []), e]);
+    for (const e of all) if (!e.withdrawn) alike.set(key(e), [...(alike.get(key(e)) ?? []), e]);
     return all.map((e) => ({ ...e, name: publicName(e, alike.get(key(e)) ?? []) }));
   };
 
@@ -261,7 +261,7 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
     return {
       now: now(), open: isOpen(), over: now() >= TROT_OVER, results: s.results !== 'hide' && (s.results === '1' || line.live()) ? results() : null, contactEmail: s.contactEmail, slowest: slowest(), meeting: s.meeting, mapUrl: s.mapUrl, facebookUrl: s.facebookUrl, chatUrl: s.chatUrl,
       notice: s.notice, tuesday: nextRun(),
-      volunteers: active.filter((e) => e.role === 'Volunteer').length,
+      helpers: active.filter((e) => e.role === 'Volunteer').map((e) => e.name),
       starters: active.filter((e) => e.fiveK != null)
         .map((e) => ({ name: e.name, role: e.role, start: e.start, ...(isOpen() && { final: clock(startSeconds(e.fiveK, slow)) }) })),
     };

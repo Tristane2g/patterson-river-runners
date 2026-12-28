@@ -244,7 +244,9 @@ async function load() {
     drawResults(s);
     if (!$('list')) return;
     const n = s.starters.length;
-    const vols = s.volunteers ? `, ${s.volunteers} helping out` : '';
+    const vols = s.helpers.length ? `, ${s.helpers.length} helping out` : '';
+    $('helpers').hidden = !s.helpers.length;
+    $('helper-names').textContent = s.helpers.join(', ');
     $('count').textContent = n ? `${n} starting${vols}. ${s.open ? 'These are estimates. Final times go up here at 8:30am on the day.' : 'Names are closed and these times are final.'}` : `No starters yet${vols}. ${s.open ? 'Yours could be the first name on the board.' : 'Names are closed.'}`;
     const groups = new Map();
     for (const p of s.starters) groups.set(p.start, [...(groups.get(p.start) ?? []), p]);
