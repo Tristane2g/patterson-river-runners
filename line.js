@@ -34,7 +34,7 @@ export function createLine({ db, now, Bad, entries, slowest }) {
     .map((c, i) => ({ ...c, card: i + 1, finish: secondsOfDay(c.at) }));
   const claims = (race) => new Map(db.prepare('SELECT card, entry FROM cards WHERE race = ?').all(race).map((r) => [r.card, r.entry]));
   const people = (race) => [
-    ...entries().filter((e) => !e.withdrawn && e.fiveK != null).map((e) => ({ id: e.id, name: e.name, start: e.start, fiveK: e.fiveK, role: e.role, typed: e.finish }))
+    ...entries().filter((e) => !e.withdrawn && e.fiveK != null).map((e) => ({ id: e.id, name: e.name, start: e.start, fiveK: e.fiveK, typed: e.finish }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     ...(race ? [] : PRETEND),
   ];

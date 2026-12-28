@@ -1,11 +1,11 @@
-import { RACE, startSeconds, finishSeconds, projectedSeconds, clock, minSec } from './handicap.js';
+import { RACE, capped5k, startSeconds, finishSeconds, projectedSeconds, clock, minSec } from './handicap.js';
 import { ask, recall, remember, randomHex } from './net.js';
 
 const $ = (id) => document.getElementById(id);
 const form = $('form');
 const calc = $('calc');
 let open = true;
-let slowest = RACE.assumedSlowest;
+let slowest = capped5k();
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
 
 function fiveK(from = form) {
@@ -24,12 +24,12 @@ let field = slowest;
 function drawLanes() {
   if (!$('lanes')) return;
   const mine = fiveK(calc);
-  field = open && mine ? Math.max(slowest, mine) : slowest; // a slower entry would become the first starter
+  field = slowest;
   const lanes = [...new Set([field, 2400, 1800, 1500, 1200])].filter((t) => t <= field).map((t) => ({ t }));
   if (mine && mine <= field) lanes.push({ t: mine, you: true });
   lanes.sort((a, b) => b.t - a.t);
   $('calc-out').textContent = !mine ? 'Your estimated start shows up here.'
-    : `${open ? 'Estimated' : 'Final'} start ${clock(startSeconds(mine, field))}, with ${minSec(projectedSeconds(mine))} projected for 5.8km.`;
+    : `${open ? 'Estimated' : 'Final'} start ${clock(startSeconds(mine, field))}, with ${minSec(projectedSeconds(mine))} projected for 5.8km.${mine > field ? ' You’d leave with the first group and finish a bit after the rest.' : ''}`;
   runners = lanes.map(({ t, you }) => {
     const start = startSeconds(t, field);
     const row = el('div', you ? 'lane you' : 'lane');
@@ -136,7 +136,7 @@ function drawDone(e) {
   if (!e) { doneToken = ''; $('bib').hidden = !open; return refresh(); }
   put('bib-time', e.start ?? 'Thanks');
   put('bib-note', !e.start ? 'We’ll see you on Sunday 3 January at the Patterson River boat ramp, Carrum. Be there by 8:45am.'
-    : open ? 'That’s your estimated start. It could get earlier or later, even by 20 minutes, until names close at 8:30am on the day. Check the start list then. Be at the Patterson River boat ramp, Carrum, by 8:45am, whatever your start time.'
+    : open ? 'That’s your estimated start. It could get earlier when names close at 8:30am on the day, so check the start list then. Be at the Patterson River boat ramp, Carrum, by 8:45am, whatever your start time.'
       : 'That’s your final start. Be at the boat ramp by 8:45am.');
 }
 
@@ -206,7 +206,7 @@ function drawResults({ results, over }) {
   $('results-note').hidden = !!results?.length;
   $('results-rows').replaceChildren(...(results ?? []).map((r) => {
     const tr = el('tr');
-    tr.append(...[r.place, r.name ? r.name + (r.role === 'Walker' ? ' (walking)' : '') : 'No name yet', r.finish, r.time ?? ''].map((v) => el('td', '', String(v))));
+    tr.append(...[r.place, r.name ?? 'No name yet', r.finish, r.time ?? ''].map((v) => el('td', '', String(v))));
     return tr;
   }));
 }
@@ -252,7 +252,7 @@ async function load() {
     for (const p of s.starters) groups.set(p.start, [...(groups.get(p.start) ?? []), p]);
     $('list').replaceChildren(...[...groups].map(([time, people]) => {
       const li = el('li');
-      li.append(el('span', 'gun', time), el('span', 'names', people.map((p) => p.name + (p.role === 'Walker' ? ' (walking)' : '')).join(', ')));
+      li.append(el('span', 'gun', time), el('span', 'names', people.map((p) => p.name).join(', ')));
       return li;
     }));
   } catch {

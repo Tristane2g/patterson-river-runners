@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createLine } from './line.js';
 import { nextRun, trotIcs, tuesdayIcs } from './calendar.js';
-import { RACE, slowest5k, projectedSeconds, startSeconds, clock, minSec, CLOSES_AT, TROT_OVER } from './public/handicap.js';
+import { RACE, slowest5k, capped5k, projectedSeconds, startSeconds, clock, minSec, CLOSES_AT, TROT_OVER } from './public/handicap.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const ROLES = ['Runner', 'Walker', 'Volunteer'];
@@ -150,7 +150,7 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
 
   if (!db.prepare('PRAGMA table_info(entries)').all().some((c) => c.name === 'finish')) db.exec('ALTER TABLE entries ADD COLUMN finish INTEGER');
 
-  const defaults = { open: '1', meeting: 'Patterson River boat ramp, by the Parks Victoria building on the Dandenong Creek Trail, Carrum', notice: '', contactEmail: '', results: '0',
+  const defaults = { open: '1', cap: String(RACE.capLap), meeting: 'Patterson River boat ramp, by the Parks Victoria building on the Dandenong Creek Trail, Carrum', notice: '', contactEmail: '', results: '0',
     mapUrl: 'https://maps.app.goo.gl/GAeE5vbRK8iRxJdQA',
     facebookUrl: 'https://www.facebook.com/share/1DXVBVBNUV/', chatUrl: 'https://m.me/ch/AbZEMJz97XbC20dW/' };
   const settings = () => {
@@ -164,11 +164,12 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
     db.prepare('INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
 
   // From 8:30am on the day the start times are final: nothing changed later moves anyone else.
+  const cap = () => capped5k(Number(settings().cap));
   const slowest = () => {
     const locked = db.prepare("SELECT value FROM settings WHERE key = 'slowest'").get();
     if (locked) return Number(locked.value);
     const times = db.prepare('SELECT fiveK FROM entries WHERE withdrawn = 0 AND fiveK IS NOT NULL').all().map((r) => r.fiveK);
-    const slow = slowest5k(times, isOpen());
+    const slow = slowest5k(times, isOpen(), cap());
     if (times.length && now() >= CLOSES_AT) setSetting('slowest', String(slow));
     return slow;
   };
@@ -247,7 +248,7 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
   const results = () => {
     const slow = slowest();
     return line.finishers(1).map(({ place, who, finish }) => ({
-      place, name: who?.name ?? null, role: who?.role ?? null, finish: clock(finish), time: who ? minSec(finish - startSeconds(who.fiveK, slow)) : null,
+      place, name: who?.name ?? null, finish: clock(finish), time: who ? minSec(finish - startSeconds(who.fiveK, slow)) : null,
     }));
   };
   const entryIds = (tokens) => (Array.isArray(tokens) ? tokens.slice(0, 50) : [])
@@ -257,13 +258,13 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
     const s = settings();
     const active = allEntries().filter((e) => !e.withdrawn);
     // What each start becomes at 8:30am if nobody else enters, so a start clock that loses signal still gets it right.
-    const slow = slowest5k(active.map((e) => e.fiveK).filter((t) => t != null), false);
+    const slow = slowest5k(active.map((e) => e.fiveK).filter((t) => t != null), false, cap());
     return {
       now: now(), open: isOpen(), over: now() >= TROT_OVER, results: s.results !== 'hide' && (s.results === '1' || line.live()) ? results() : null, contactEmail: s.contactEmail, slowest: slowest(), meeting: s.meeting, mapUrl: s.mapUrl, facebookUrl: s.facebookUrl, chatUrl: s.chatUrl,
       notice: s.notice, tuesday: nextRun(),
       helpers: active.filter((e) => e.role === 'Volunteer').map((e) => e.name),
       starters: active.filter((e) => e.fiveK != null)
-        .map((e) => ({ name: e.name, role: e.role, start: e.start, ...(isOpen() && { final: clock(startSeconds(e.fiveK, slow)) }) })),
+        .map((e) => ({ name: e.name, start: e.start, ...(isOpen() && { final: clock(startSeconds(e.fiveK, slow)) }) })),
     };
   };
 
@@ -356,6 +357,11 @@ export function createApp({ dbPath, password, now = Date.now, home = process.env
       if (next.facebookUrl && !/^https:\/\/([a-z]+\.)?(facebook\.com|fb\.com|fb\.me)\//i.test(next.facebookUrl)) throw new Bad('The Facebook link must start with https://www.facebook.com/');
       if (next.chatUrl && !/^https:\/\/(m\.me|(www\.)?messenger\.com)\//i.test(next.chatUrl)) throw new Bad('The group chat link must start with https://m.me/');
       if (next.contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.contactEmail)) throw new Bad('That contact email looks incomplete.');
+      if ('cap' in b) {
+        if (!/^\d{2,3}$/.test(String(b.cap).trim()) || b.cap < 30 || b.cap > 120) throw new Bad('The longest lap must be a whole number of minutes from 30 to 120.');
+        if (now() >= CLOSES_AT) throw new Bad('Start times locked at 8:30am, so the longest lap can’t change now.', 403);
+        next.cap = String(Number(b.cap));
+      }
       if ('open' in b) next.open = b.open ? '1' : '0';
       for (const [k, v] of Object.entries(next)) setSetting(k, v);
       return { ok: true };

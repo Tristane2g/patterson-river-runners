@@ -80,6 +80,7 @@ async function load() {
   const f = $('settings');
   for (const i of boxes(f)) if (!changed(i)) start(i, i.name === 'open' ? open : settings[i.name]);
   f.open.disabled = ended;
+  f.cap.disabled = ended;
 }
 
 $('login').onsubmit = guard(async () => { await call('POST', '/login', { password: $('login').password.value }); $('login').reset(); await load(); });

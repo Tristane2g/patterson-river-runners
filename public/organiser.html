@@ -47,8 +47,10 @@
       <label>Contact email shown on the website (leave blank to hide)<input name="contactEmail" type="email" maxlength="120"></label>
       <label>Facebook page link<input name="facebookUrl" type="url" maxlength="500" placeholder="https://www.facebook.com/"></label>
       <label>Group chat invite link (public on the Tuesday page; clear it to hide)<input name="chatUrl" type="url" maxlength="500" placeholder="https://m.me/"></label>
+      <label>Longest lap we allow for, in minutes<input name="cap" inputmode="numeric" maxlength="3"></label>
+      <p class="hint">Anyone slower than this for the 5.8km starts at 9:00 with the first group, so the fastest don’t wait too long. A smaller number means earlier starts for everyone else. It locks at 8:30am on race day.</p>
       <label class="check"><input type="checkbox" name="open"> Entries are open</label>
-      <p class="hint">Entries close by themselves at 8:30am on Sunday 3 January. Untick this to close them sooner. Closing makes start times final: the slowest entrant moves to 9:00 and everyone else is timed off them. From 8:30am on the day, adding, editing or withdrawing someone changes only their own time.</p>
+      <p class="hint">Entries close by themselves at 8:30am on Sunday 3 January. Untick this to close them sooner. Closing makes start times final: the slowest person goes at 9:00 and everyone else is timed off them, up to the longest lap above. From 8:30am on the day, adding, editing or withdrawing someone changes only their own time.</p>
       <button class="btn">Save settings</button>
     </form>
   </div>

@@ -3,11 +3,12 @@
 //   projected 5.8km time = 5km time x 1.16
 //   start = 9:00 + (slowest entrant's projected time - your projected time)
 // In 2026 the slowest entrant was a 50:00 runner, so everyone was due in at 9:58.
-// The slowest entry sets everybody's time, so times are estimates until entries close.
-// While entries are open we allow for someone taking 55 minutes for the 5.8km lap, which is 47:25 for 5km.
+// The slowest entry sets everybody's time, up to a cap, so the fastest never wait too long.
+// Anyone slower than the cap starts at 9:00 with the first group. Organisers can change the cap.
+// While entries are open we assume someone is that slow, so estimates can only get earlier.
 export const RACE = {
   startSeconds: 9 * 3600,
-  assumedSlowest: 47 * 60 + 25,
+  capLap: 55, // minutes for the 5.8km lap
   ratio: 5.8 / 5,
   gap: 20, // seconds: starts are rounded to this, so groups never leave closer together
   min5k: 12 * 60,
@@ -23,12 +24,14 @@ export function projectedSeconds(fiveK) {
 }
 
 // times: every entrant's 5km time in seconds.
-export function slowest5k(times, open) {
-  if (!times.length) return RACE.assumedSlowest;
-  return Math.max(...times, open ? RACE.assumedSlowest : 0);
+export function slowest5k(times, open, cap = capped5k()) {
+  return open || !times.length ? cap : Math.min(cap, Math.max(...times));
+}
+export function capped5k(lapMinutes = RACE.capLap) {
+  return Math.round(lapMinutes * 60 / RACE.ratio);
 }
 
-export function startSeconds(fiveK, slowest = RACE.assumedSlowest) {
+export function startSeconds(fiveK, slowest = capped5k()) {
   return RACE.startSeconds + Math.max(0, Math.round((slowest - fiveK) * RACE.ratio / RACE.gap)) * RACE.gap;
 }
 

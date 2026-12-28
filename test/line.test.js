@@ -58,9 +58,9 @@ test('tap, card, scan', async (t) => {
   assert.match((await scan(2, 1)).json.error, /already on card 1/);
   await scan(2, 2);
   assert.deepEqual(await results(), [
-    { place: 1, name: 'Ann A.', role: 'Runner', finish: '9:57:00', time: '57:00' },
-    { place: 2, name: 'Bob B.', role: 'Runner', finish: '9:57:30', time: '28:30' },
-    { place: 3, name: null, role: null, finish: '9:57:30', time: null },
+    { place: 1, name: 'Ann A.', finish: '9:57:00', time: '57:00' },
+    { place: 2, name: 'Bob B.', finish: '9:57:30', time: '31:30' },
+    { place: 3, name: null, finish: '9:57:30', time: null },
   ]);
   // A scan can beat the tap when the signal is slow.
   c = (await scan(4, 4)).json;
@@ -139,6 +139,9 @@ test('race-day slips can’t spoil the results', async (t) => {
   for (const bad of ['57:12:45', '17:57:12', '10:02']) assert.equal((await call('POST', '/api/organiser/results', { finishes: { 1: bad } })).status, 400, bad);
   assert.deepEqual((await call('GET', '/api/organiser')).json.entries.filter((e) => e.finish).length, 2);
   await call('POST', '/api/organiser/results', { finishes: { 2: '', 3: '' } });
+
+  assert.equal((await call('POST', '/api/organiser/settings', { cap: '40' })).status, 403);
+  assert.deepEqual(await starts(), final);
 
   time = at('10:00:00');
   const { codes } = (await call('GET', '/api/organiser/cards')).json;
