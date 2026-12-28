@@ -153,3 +153,5 @@ h1, h2, .bib-time, .club { overflow-wrap: anywhere; }
 picture { display: contents; } source { display: none; }
 #second { margin-top: 1rem; }
 @media (max-width: 380px) { nav { gap: 0 .8rem; font-size: .93rem; } }
+.trot-hero h1 { max-width: none; } .trot-hero .lead { margin-top: 1.4rem; } .trot-hero img { width: min(50%, 44rem); object-position: 50% 48%; } .trot-hero .actions { max-width: min(34rem, 45vw); }
+@media (max-width: 760px) { .trot-hero img { width: 100%; height: 24rem; object-position: 50% 32%; } .trot-hero .hero-text { padding-block: 22.5rem 2.5rem; } .trot-hero .actions { max-width: none; } }

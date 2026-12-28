@@ -15,10 +15,10 @@ const PLANS = ['', 'Coffee/Food', 'Heading off'];
 const SESSION_MS = 12 * 3600 * 1000;
 
 // Photos that also come in smaller sizes, so phones on slow signal don't fetch the big one.
-const SMALLER = ['big-pelican', 'coffee', 'early', 'group', 'medals', 'path', 'river', 'shirts', 'waiting'].map((n) => `photo-${n}`).concat('river-pelican');
+const SMALLER = ['big-pelican', 'coffee', 'early', 'group', 'medals', 'path', 'river', 'shirts', 'waiting'].map((n) => `photo-${n}`).concat('river-pelican', 'trot-pelican');
 const WIDTHS = [480, 800, 1400];
 const smaller = (html) => html.replace(/<img ([^>]*)src="\/([a-z-]+)\.jpg"[^>]*>/g, (img, _, name) => (SMALLER.includes(name)
-  ? `<picture><source type="image/webp" srcset="${WIDTHS.map((w) => `/${name}-${w}.webp ${w}w`).join(', ')}" sizes="(max-width: 760px) ${img.includes('class="photo"') || name === 'river-pelican' ? 65 : 35}vw, 50vw">${img}</picture>` : img));
+  ? `<picture><source type="image/webp" srcset="${WIDTHS.map((w) => `/${name}-${w}.webp ${w}w`).join(', ')}" sizes="(max-width: 760px) ${img.includes('class="photo"') || name.endsWith('-pelican') ? 65 : 35}vw, 50vw">${img}</picture>` : img));
 
 const STATIC = {
   '/organiser': ['organiser.html', 'text/html; charset=utf-8'],
@@ -37,9 +37,11 @@ const STATIC = {
   '/runners-logo.png': ['runners-logo.png', 'image/png'],
   '/pin.svg': ['pin.svg', 'image/svg+xml'],
   '/pelican-icon.png': ['pelican-icon.png', 'image/png'],
+  '/trot-pelican.jpg': ['trot-pelican.jpg', 'image/jpeg'],
   '/river-pelican.jpg': ['river-pelican.jpg', 'image/jpeg'],
   '/share-river.jpg': ['share-river.jpg', 'image/jpeg'],
   '/share-trot.jpg': ['share-trot.jpg', 'image/jpeg'],
+  '/share-trot-2.jpg': ['share-trot-2.jpg', 'image/jpeg'],
 };
 const pack = (type, body) => ({
   type, body,
@@ -64,7 +66,7 @@ const PAGES = Object.fromEntries([
   .replaceAll('{{title}}', title)
   .replaceAll('{{description}}', description)
   .replaceAll('{{site}}', SITE)
-  .replace('{{share}}', ['home', 'tuesday-run'].includes(file) ? 'share-river' : 'share-trot')
+  .replace('{{share}}', ['home', 'tuesday-run'].includes(file) ? 'share-river' : 'share-trot-2')
   .replace('{{path}}', url)
   .replace(`<a href="${url}">`, `<a href="${url}" aria-current="page">`)
   .replace('{{body}}', () => smaller(readFileSync(path.join(ROOT, `pages/${file}.html`), 'utf8')))]));
