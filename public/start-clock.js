@@ -1,4 +1,4 @@
-import { ask } from './net.js';
+import { ask, recall, remember } from './net.js';
 import { CLOSES_AT } from './handicap.js';
 import { now, sync, timeOfDay, stayAwake } from './racetime.js';
 const $ = (id) => document.getElementById(id);
@@ -55,16 +55,55 @@ function left(ms) {
 const CALL = 130_000;
 const GO = 5000;
 const called = new Set();
+const speech = window.speechSynthesis; // some in-app browsers don't have it
 function call(names, wait) {
-  const soon = wait > CALL - 25_000 ? 'Two minutes' : 'Less than two minutes';
   if (!audio) return;
   beep(false);
-  const list = names.map((n) => n.replace('.', ''));
-  const said = list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0];
-  const speech = new SpeechSynthesisUtterance(`${soon}. ${said}. ${soon} to your start.`);
-  speech.lang = 'en-AU';
-  speechSynthesis.speak(speech);
+  // First names are easiest to catch. Add the initial only when someone else shares it.
+  const firstOf = (n) => n.slice(0, n.lastIndexOf(' '));
+  const all = groups.flatMap((g) => g.names.map(firstOf));
+  const list = names.map((n) => (all.filter((x) => x === firstOf(n)).length > 1 ? n.replace('.', '') : firstOf(n)));
+  const busy = speech?.speaking || speech?.pending;
+  // Each name on its own, with a pause after it. Small groups get a second go, unless it's still reading the last one.
+  say(wait > CALL - 25_000 ? 'Two minutes to go.' : 'Less than two minutes to go.', ...list);
+  if (list.length <= 4 && !busy) say('Again.', ...list);
 }
+// Every device comes with different voices. Use the best Australian one unless someone picks another.
+const voices = () => speech?.getVoices?.().filter((v) => /^en/i.test(v.lang)) ?? [];
+const aussie = (v) => /^en[-_]AU/i.test(v.lang);
+const score = (v) => (aussie(v) ? 100 : 0) + (/natural|premium|siri/i.test(v.name) ? 20 : /enhanced|neural/i.test(v.name) ? 15 : /google|online|network/i.test(v.name) ? 10 : 0) + (/^en[-_]GB/i.test(v.lang) ? 5 : 0);
+const sorted = () => voices().sort((a, b) => score(b) - score(a));
+let choice = recall('voice', '');
+const voice = () => sorted().find((v) => v.voiceURI === choice) ?? sorted()[0];
+let lines = []; // kept, because some browsers drop a line halfway if nothing holds on to it
+function say(...texts) {
+  if (choice === 'none' || !speech) return;
+  lines = lines.slice(-60);
+  for (const text of texts) {
+    const line = new SpeechSynthesisUtterance(text);
+    const v = voice();
+    if (v) line.voice = v;
+    line.lang = v?.lang ?? 'en-AU';
+    line.rate = 0.9;
+    lines.push(line);
+    speech.speak(line);
+  }
+}
+function listVoices() {
+  const list = sorted();
+  const box = $('voice');
+  box.replaceChildren(...list.map((v) => new Option(`${v.name.replace(/^Microsoft | Online \(Natural\).*| - English.*/g, '')}${aussie(v) ? ' (Australian)' : ` (${v.lang})`}`, v.voiceURI)), new Option('No voice, just beeps', 'none'));
+  box.value = choice === 'none' ? 'none' : voice()?.voiceURI ?? 'none';
+  $('voice-note').textContent = list.length && !list.some(aussie) ? 'No Australian voice on this device.' : '';
+}
+speech?.addEventListener?.('voiceschanged', listVoices);
+listVoices();
+$('voice').onchange = () => {
+  choice = $('voice').value;
+  remember('voice', choice);
+  speech?.cancel?.();
+  say('Two minutes to go.', 'Wendy.', 'Percy.', 'Lola.');
+};
 let rows = new Map();
 function tick() {
   const t = now();
@@ -116,7 +155,7 @@ function pretend() {
 }
 // Phones silence a page that's been in the background, so wake the sound when it's back.
 for (const ev of ['visibilitychange', 'click']) document.addEventListener(ev, () => { if (!document.hidden && audio?.state !== 'running') audio?.resume(); });
-$('sound').onclick = () => { audio ??= new AudioContext(); audio.resume(); beep(true); $('sound').textContent = 'Sound is on'; speechSynthesis.speak(new SpeechSynthesisUtterance('Sound is on.')); };
+$('sound').onclick = () => { audio ??= new AudioContext(); audio.resume(); beep(true); $('sound').textContent = 'Sound is on'; say('Sound is on.'); listVoices(); $('voice-box').hidden = false; };
 setInterval(tick, 100);
 stayAwake();
 if (location.hash === '#practice') load().then(pretend).then(tick);
